@@ -21,6 +21,12 @@ JOIN sessions ON sessions.id = refresh_tokens.session_id
 WHERE refresh_tokens.token_hash = $1
 FOR UPDATE OF sessions;
 
+-- name: LockActiveSession :one
+SELECT id FROM sessions
+WHERE id = sqlc.arg(id) AND account_id = sqlc.arg(account_id)
+  AND expires_at > sqlc.arg(now) AND revoked_at IS NULL
+FOR UPDATE;
+
 -- name: MarkRefreshUsed :exec
 UPDATE refresh_tokens SET used_at = $2 WHERE token_hash = $1;
 

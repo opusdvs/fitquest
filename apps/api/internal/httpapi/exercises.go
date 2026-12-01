@@ -83,14 +83,14 @@ func (e *Exercises) createExercise(w http.ResponseWriter, r *http.Request) {
 		category = &id
 	}
 	identity := r.Context().Value(identityKey{}).(auth.Identity)
-	item, err := e.catalog.CreatePersonal(r.Context(), identity.AccountID, category, fields["name"], exercises.Type(fields["type"]))
+	item, err := e.catalog.CreatePersonal(r.Context(), identity.AccountID, identity.SessionID, category, fields["name"], exercises.Type(fields["type"]))
 	var invalid exercises.InvalidExercise
 	switch {
 	case errors.As(err, &invalid):
 		writeExerciseValidation(w, invalid)
 	case errors.Is(err, exercises.ErrNotFound):
 		WriteNotFound(w, r)
-	case errors.Is(err, exercises.ErrOwnerNotFound):
+	case errors.Is(err, exercises.ErrInactiveSession):
 		rejectBearer(w, true)
 	case err != nil:
 		WriteInternalError(w)

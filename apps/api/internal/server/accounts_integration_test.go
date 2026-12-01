@@ -81,7 +81,7 @@ func setup(t *testing.T) *environment {
 	env.setTime(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
 	authService := auth.New(authStore, signer, tokens.Argon2id{}, env.now)
 	accounts := httpapi.NewAccounts(cfg, authService, store, env.now)
-	catalog := httpapi.NewExercises(cfg, authService, exercises.New(exercisedb.New(db.New(pool))))
+	catalog := httpapi.NewExercises(cfg, authService, exercises.New(exercisedb.New(pool, env.now)))
 	env.handler = server.New(pool.Ping, slog.New(slog.NewJSONHandler(&env.log, nil)), "test", func(mux *http.ServeMux) {
 		accounts.RegisterRoutes(mux)
 		catalog.RegisterRoutes(mux)

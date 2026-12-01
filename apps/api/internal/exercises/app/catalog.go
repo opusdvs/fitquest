@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("exercise or category not found")
-	ErrOwnerNotFound = errors.New("exercise owner not found")
+	ErrNotFound        = errors.New("exercise or category not found")
+	ErrInactiveSession = errors.New("exercise owner session is inactive")
 )
 
 type Type string
@@ -47,7 +47,7 @@ type Store interface {
 	ListCategories(context.Context) ([]Category, error)
 	ListAvailable(context.Context, uuid.UUID, *uuid.UUID) ([]Exercise, error)
 	FindAvailable(context.Context, uuid.UUID, uuid.UUID) (Exercise, error)
-	CreatePersonal(context.Context, uuid.UUID, Exercise) (Exercise, error)
+	CreatePersonal(context.Context, uuid.UUID, uuid.UUID, Exercise) (Exercise, error)
 }
 
 type Catalog struct {
@@ -71,7 +71,7 @@ func (c Catalog) FindAvailable(ctx context.Context, owner, id uuid.UUID) (Exerci
 	return c.store.FindAvailable(ctx, owner, id)
 }
 
-func (c Catalog) CreatePersonal(ctx context.Context, owner uuid.UUID, category *uuid.UUID, name string, kind Type) (Exercise, error) {
+func (c Catalog) CreatePersonal(ctx context.Context, owner, session uuid.UUID, category *uuid.UUID, name string, kind Type) (Exercise, error) {
 	name = strings.TrimSpace(name)
 	length := utf8.RuneCountInString(name)
 	invalid := InvalidExercise{
@@ -86,7 +86,7 @@ func (c Catalog) CreatePersonal(ctx context.Context, owner uuid.UUID, category *
 	if err != nil {
 		return Exercise{}, err
 	}
-	return c.store.CreatePersonal(ctx, owner, Exercise{
+	return c.store.CreatePersonal(ctx, owner, session, Exercise{
 		ID: id, CategoryID: *category, Name: name, Type: kind, Personal: true,
 	})
 }

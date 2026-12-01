@@ -61,7 +61,7 @@ func run() int {
 	}
 	authService := auth.New(store, access, tokens.Argon2id{}, time.Now)
 	accounts := httpapi.NewAccounts(config, authService, profiles, time.Now)
-	catalog := httpapi.NewExercises(config, authService, exercises.New(exercisedb.New(queries)))
+	catalog := httpapi.NewExercises(config, authService, exercises.New(exercisedb.New(pool, time.Now)))
 	srv := &http.Server{
 		Addr: "127.0.0.1:8080",
 		Handler: server.New(pool.Ping, logger, environment, func(mux *http.ServeMux) {

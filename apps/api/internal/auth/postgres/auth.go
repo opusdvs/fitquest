@@ -43,18 +43,17 @@ func (s Store) IsActiveSession(ctx context.Context, identity auth.Identity, now 
 func (s Store) Transact(ctx context.Context, action func(auth.Tx) error) error {
 	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
-		return action(transaction{Store: userdb.New(queries), exercises: exercisedb.New(queries), queries: queries})
+		return action(transaction{Store: userdb.New(queries), queries: queries})
 	})
 }
 
 type transaction struct {
 	userdb.Store
-	exercises exercisedb.Store
-	queries   *db.Queries
+	queries *db.Queries
 }
 
 func (t transaction) DeletePersonalExercises(ctx context.Context, id uuid.UUID) error {
-	return t.exercises.DeletePersonalExercises(ctx, id)
+	return exercisedb.DeletePersonalExercises(ctx, t.queries, id)
 }
 
 func (t transaction) CreateCredentials(ctx context.Context, id uuid.UUID, hash string) error {

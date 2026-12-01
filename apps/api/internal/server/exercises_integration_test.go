@@ -3,16 +3,19 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/opusdvs/fitquest/apps/api/internal/api"
-	"github.com/opusdvs/fitquest/apps/api/internal/db"
 	exercises "github.com/opusdvs/fitquest/apps/api/internal/exercises/app"
 	exercisedb "github.com/opusdvs/fitquest/apps/api/internal/exercises/postgres"
 )
@@ -102,7 +105,7 @@ func TestExerciseCatalogIsolation(t *testing.T) {
 		}
 	}
 
-	catalog := exercises.New(exercisedb.New(db.New(e.pool)))
+	catalog := exercises.New(exercisedb.New(e.pool, e.now))
 	shared, err := catalog.FindAvailable(ctx, other.Id, presets[0].Id)
 	if err != nil || shared.Name != presets[0].Name || string(shared.Type) != string(presets[0].Type) {
 		t.Fatalf("cannot resolve a preset for a workout: %v", err)
@@ -186,5 +189,86 @@ func TestExerciseCatalogValidation(t *testing.T) {
 	w = e.expect(t, post(exerciseForm(upperBodyCategory, "　"+strings.Repeat("я", 120), "cardio")), 201, "")
 	if item := readBody[api.Exercise](t, w); item.Name != strings.Repeat("я", 120) || item.Type != api.ExerciseTypeCardio {
 		t.Fatalf("unexpected exercise at length boundary: %+v", item)
+	}
+}
+
+type gatedExerciseBody struct {
+	reader  *strings.Reader
+	started chan struct{}
+	resume  <-chan struct{}
+	ctx     context.Context
+}
+
+func (b *gatedExerciseBody) Read(p []byte) (int, error) {
+	if b.started != nil {
+		close(b.started)
+		b.started = nil
+		select {
+		case <-b.resume:
+		case <-b.ctx.Done():
+			return 0, b.ctx.Err()
+		}
+	}
+	return b.reader.Read(p)
+}
+
+func TestCreateExerciseAfterSessionRevocation(t *testing.T) {
+	for _, action := range []string{"logout", "disable"} {
+		t.Run(action, func(t *testing.T) {
+			e := setup(t)
+			account := e.register(t, "catalog-"+action+"@example.test")
+			session, cookie := e.login(t, string(account.Email), nil)
+
+			// The handler starts reading the body after the initial bearer check.
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			started := make(chan struct{})
+			resume := make(chan struct{})
+			response := make(chan *httptest.ResponseRecorder, 1)
+			req := catalogRequest("POST", "/exercises", session.AccessToken, "").WithContext(ctx)
+			req.Body = io.NopCloser(&gatedExerciseBody{
+				reader:  strings.NewReader(exerciseForm(upperBodyCategory, "Личное", "strength")),
+				started: started,
+				resume:  resume,
+				ctx:     ctx,
+			})
+			go func() { response <- e.send(req) }()
+			select {
+			case <-started:
+			case w := <-response:
+				t.Fatalf("request finished before reading the body: status %d", w.Code)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+
+			if action == "logout" {
+				e.expect(t, cookieRequest("/auth/logout", cookie).WithContext(ctx), 204, "")
+			} else if err := e.operator.SetAccountActive(ctx, account.Id, false); err != nil {
+				t.Fatal(err)
+			}
+			close(resume)
+			select {
+			case w := <-response:
+				e.check(t, req, w, 401, api.ErrorCodeSessionRequired)
+				if got := w.Header().Get("WWW-Authenticate"); got != `Bearer realm="fitquest", error="invalid_token"` {
+					t.Fatalf("unexpected WWW-Authenticate: %q", got)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+
+			if action == "disable" {
+				if err := e.operator.SetAccountActive(ctx, account.Id, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			nextSession, _ := e.login(t, string(account.Email), nil)
+			w := e.expect(t, catalogRequest("GET", "/exercises", nextSession.AccessToken, ""), 200, "")
+			for _, item := range readBody[api.Exercises](t, w) {
+				if item.Scope != api.Preset {
+					t.Fatal("a request with a revoked session created a personal exercise")
+				}
+			}
+		})
 	}
 }
