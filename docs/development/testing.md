@@ -4,7 +4,11 @@
 
 ## Доступные проверки
 
-`make check` запускает Go vet и тесты, Biome lint, проверку типов клиента и frontend, сборку frontend и API, Redocly и проверку воспроизводимости генерации sqlc и API во временных каталогах. Те же команды предусмотрены в GitHub Actions. Первый запуск и обязательные статусы ещё не подтверждены. Отдельная команда для генерации API описана в [инструкции](api-generation.md).
+`make check` запускает Go vet и тесты, Biome lint, проверку типов клиента и frontend, сборку frontend и API, Redocly и проверку воспроизводимости генерации sqlc и API во временных каталогах. `make test-integration` поднимает временный экземпляр PostgreSQL, дважды запускает миграции и проверяет HTTP-сценарии аккаунтов и ответы по OpenAPI. GitHub Actions запускает обе команды в задаче `checks`. Статус обязателен для `main` согласно [правилам защиты](git-flow.md#защита-main). Отдельная команда для генерации API описана в [инструкции](api-generation.md).
+
+1 декабря 2026 года чистая копия `main` на коммите `5948e8c` прошла `pnpm install --frozen-lockfile` и `make check`. PostgreSQL запустилась в отдельном Compose-проекте, Goose применил начальную миграцию. `/livez`, `/readyz`, Swagger UI и frontend вернули HTTP 200. Выданная Swagger копия OpenAPI совпала с исходным контрактом. Сохранились предупреждения Biome о non-null assertion и Redocly об отсутствии `info.license`.
+
+На том же коммите успешно завершился `checks`. GitHub Actions предупредил, что версии действий из workflow рассчитаны на Node.js 20 и запускаются на Node.js 24. [Запуск CI на `main`](https://github.com/opusdvs/fitquest/actions/runs/46596961967)
 
 ## Уровни проверок
 
