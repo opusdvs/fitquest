@@ -276,6 +276,45 @@ func (q *Queries) ListWorkoutsAfter(ctx context.Context, arg ListWorkoutsAfterPa
 	return items, nil
 }
 
+const listWorkoutsInRange = `-- name: ListWorkoutsInRange :many
+SELECT id, started_at FROM workouts
+WHERE owner_id = $1
+  AND started_at >= $2
+  AND started_at < $3
+ORDER BY started_at ASC, id ASC
+`
+
+type ListWorkoutsInRangeParams struct {
+	OwnerID    pgtype.UUID
+	RangeStart pgtype.Timestamptz
+	RangeEnd   pgtype.Timestamptz
+}
+
+type ListWorkoutsInRangeRow struct {
+	ID        pgtype.UUID
+	StartedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListWorkoutsInRange(ctx context.Context, arg ListWorkoutsInRangeParams) ([]ListWorkoutsInRangeRow, error) {
+	rows, err := q.db.Query(ctx, listWorkoutsInRange, arg.OwnerID, arg.RangeStart, arg.RangeEnd)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkoutsInRangeRow
+	for rows.Next() {
+		var i ListWorkoutsInRangeRow
+		if err := rows.Scan(&i.ID, &i.StartedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockWorkout = `-- name: LockWorkout :one
 SELECT id FROM workouts
 WHERE id = $1 AND owner_id = $2

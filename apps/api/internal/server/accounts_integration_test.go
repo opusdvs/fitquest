@@ -27,6 +27,7 @@ import (
 	auth "github.com/opusdvs/fitquest/apps/api/internal/auth/app"
 	authdb "github.com/opusdvs/fitquest/apps/api/internal/auth/postgres"
 	"github.com/opusdvs/fitquest/apps/api/internal/auth/tokens"
+	calendar "github.com/opusdvs/fitquest/apps/api/internal/calendar/app"
 	"github.com/opusdvs/fitquest/apps/api/internal/db"
 	exercises "github.com/opusdvs/fitquest/apps/api/internal/exercises/app"
 	exercisedb "github.com/opusdvs/fitquest/apps/api/internal/exercises/postgres"
@@ -89,11 +90,14 @@ func setup(t *testing.T) *environment {
 	authService := auth.New(authStore, signer, tokens.Argon2id{}, env.now)
 	accounts := httpapi.NewAccounts(cfg, authService, store, env.now)
 	catalog := httpapi.NewExercises(cfg, authService, exercises.New(exercisedb.New(pool, env.now)))
-	workoutAPI := httpapi.NewWorkouts(cfg, authService, workouts.New(workoutdb.New(pool, env.now)))
+	workoutService := workouts.New(workoutdb.New(pool, env.now))
+	workoutAPI := httpapi.NewWorkouts(cfg, authService, workoutService)
+	calendarAPI := httpapi.NewCalendar(authService, calendar.New(store, workoutService))
 	env.handler = server.New(pool.Ping, slog.New(slog.NewJSONHandler(&env.log, nil)), "test", func(mux *http.ServeMux) {
 		accounts.RegisterRoutes(mux)
 		catalog.RegisterRoutes(mux)
 		workoutAPI.RegisterRoutes(mux)
+		calendarAPI.RegisterRoutes(mux)
 	})
 	env.operator = auth.NewOperator(authStore, env.now)
 	return env
