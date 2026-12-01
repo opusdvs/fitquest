@@ -1,4 +1,4 @@
-.PHONY: check lint typecheck test build contract check-generated
+.PHONY: check lint typecheck test build contract check-generated check-api-generated
 
 check: lint typecheck test build contract check-generated
 
@@ -7,6 +7,7 @@ lint:
 	pnpm exec biome lint apps/web/src
 
 typecheck:
+	pnpm --filter @fitquest/api-client typecheck
 	pnpm --dir apps/web typecheck
 
 test:
@@ -19,5 +20,8 @@ build:
 contract:
 	pnpm exec redocly lint contracts/openapi/fitquest.yaml
 
-check-generated:
+check-generated: check-api-generated
 	./scripts/check-sqlc.sh
+
+check-api-generated:
+	pnpm generate:api --check

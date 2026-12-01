@@ -2,8 +2,12 @@
   "name": "fitquest",
   "private": true,
   "packageManager": "pnpm@12.24.0",
+  "scripts": {
+    "generate:api": "sh scripts/generate-api.sh"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@redocly/cli": "2.85.0"
+    "@redocly/cli": "2.85.0",
+    "swagger-ui-dist": "5.36.0"
   }
 }

@@ -1,5 +1,7 @@
 packages:
   - apps/*
   - packages/*
+allowBuilds:
+  '@scarf/scarf': false
 minimumReleaseAgeExclude:
   - '@redocly/cli@2.85.0'

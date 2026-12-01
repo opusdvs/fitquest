@@ -17,12 +17,12 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml up 
 
 ```sh
 export DATABASE_URL='postgres://fitquest:LOCAL_PASSWORD@127.0.0.1:5432/fitquest?sslmode=disable'
-go -C apps/api run ./cmd/fitquest
+FITQUEST_ENV=local go -C apps/api run ./cmd/fitquest
 pnpm --dir apps/web dev
 ```
 
-API доступен на `127.0.0.1:8080`; проверьте `/livez` и `/readyz`. Адрес frontend выводит Vite. Для остановки завершите процессы и выполните `docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml down`: том базы сохраняется.
+API доступен на `127.0.0.1:8080`. Проверьте `/livez` и `/readyz`. Swagger UI доступен по адресу `http://127.0.0.1:8080/docs`. Адрес frontend выводит Vite. Для остановки завершите процессы и выполните `docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml down`. Том базы сохраняется.
 
 ## Проверки
 
-`make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку генерации sqlc. Отдельные цели перечислены в Makefile. Генерация API и её проверка ещё не реализованы.
+`make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку воспроизводимости генерации sqlc и API. После изменения OpenAPI выполните `pnpm generate:api`. Подробности описаны в [инструкции по генерации API](docs/development/api-generation.md).

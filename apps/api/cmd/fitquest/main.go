@@ -34,7 +34,11 @@ func run() int {
 		return 1
 	}
 	defer pool.Close()
-	srv := &http.Server{Addr: "127.0.0.1:8080", Handler: server.New(pool.Ping, logger), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{
+		Addr:              "127.0.0.1:8080",
+		Handler:           server.New(pool.Ping, logger, os.Getenv("FITQUEST_ENV")),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	if err := srv.ListenAndServe(); err != nil {
 		logger.Error("server stopped")
 		return 1
