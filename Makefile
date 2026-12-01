@@ -25,3 +25,10 @@ check-generated: check-api-generated
 
 check-api-generated:
 	pnpm generate:api --check
+
+.PHONY: test-integration test-contract
+
+test-integration:
+	./scripts/test-integration.sh
+
+test-contract: contract check-api-generated test-integration

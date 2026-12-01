@@ -32,7 +32,7 @@ func TestHealthAndLogging(t *testing.T) {
 					return errors.New("secret")
 				}
 				return nil
-			}, slog.New(slog.NewJSONHandler(&out, nil)), "")
+			}, slog.New(slog.NewJSONHandler(&out, nil)), "", nil)
 			req := httptest.NewRequest(http.MethodGet, tc.path, strings.NewReader("password secret workout"))
 			req.Header.Set("Cookie", "secret")
 			req.Header.Set("Authorization", "secret")
@@ -58,7 +58,7 @@ func TestHealthAndLogging(t *testing.T) {
 func TestSwaggerRoutes(t *testing.T) {
 	for _, environment := range []string{"local", "test", "", "production"} {
 		t.Run(environment, func(t *testing.T) {
-			h := New(func(context.Context) error { return nil }, slog.New(slog.NewJSONHandler(io.Discard, nil)), environment)
+			h := New(func(context.Context) error { return nil }, slog.New(slog.NewJSONHandler(io.Discard, nil)), environment, nil)
 			for _, route := range []struct {
 				path        string
 				contentType string

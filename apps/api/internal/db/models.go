@@ -3,3 +3,36 @@
 //   sqlc v1.31.1
 
 package db
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type Account struct {
+	ID              pgtype.UUID
+	Email           string
+	NormalizedEmail string
+	Status          string
+	TimeZone        string
+	CreatedAt       pgtype.Timestamptz
+}
+
+type AccountCredential struct {
+	AccountID    pgtype.UUID
+	PasswordHash string
+}
+
+type RefreshToken struct {
+	TokenHash []byte
+	SessionID pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+}
+
+type Session struct {
+	ID        pgtype.UUID
+	AccountID pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
