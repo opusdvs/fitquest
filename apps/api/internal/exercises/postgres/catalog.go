@@ -54,7 +54,11 @@ func (s Store) ListAvailable(ctx context.Context, owner uuid.UUID, category *uui
 }
 
 func (s Store) FindAvailable(ctx context.Context, owner, id uuid.UUID) (exercises.Exercise, error) {
-	row, err := s.queries.AvailableExercise(ctx, db.AvailableExerciseParams{ID: key(id), OwnerID: key(owner)})
+	return FindAvailable(ctx, s.queries, owner, id)
+}
+
+func FindAvailable(ctx context.Context, queries *db.Queries, owner, id uuid.UUID) (exercises.Exercise, error) {
+	row, err := queries.AvailableExercise(ctx, db.AvailableExerciseParams{ID: key(id), OwnerID: key(owner)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return exercises.Exercise{}, exercises.ErrNotFound
 	}

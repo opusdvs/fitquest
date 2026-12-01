@@ -50,3 +50,30 @@ type Session struct {
 	ExpiresAt pgtype.Timestamptz
 	RevokedAt pgtype.Timestamptz
 }
+
+type Workout struct {
+	ID        pgtype.UUID
+	OwnerID   pgtype.UUID
+	StartedAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+type WorkoutExercise struct {
+	ID         pgtype.UUID
+	WorkoutID  pgtype.UUID
+	ExerciseID pgtype.UUID
+	Name       string
+	Type       string
+	Position   int32
+}
+
+type WorkoutSet struct {
+	ID                pgtype.UUID
+	WorkoutExerciseID pgtype.UUID
+	Position          int32
+	Repetitions       pgtype.Int4
+	WeightGrams       pgtype.Int4
+	DurationSeconds   pgtype.Int4
+	DistanceMeters    pgtype.Int4
+}

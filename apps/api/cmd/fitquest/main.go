@@ -18,6 +18,8 @@ import (
 	"github.com/opusdvs/fitquest/apps/api/internal/httpapi"
 	"github.com/opusdvs/fitquest/apps/api/internal/server"
 	userdb "github.com/opusdvs/fitquest/apps/api/internal/users/postgres"
+	workouts "github.com/opusdvs/fitquest/apps/api/internal/workouts/app"
+	workoutdb "github.com/opusdvs/fitquest/apps/api/internal/workouts/postgres"
 )
 
 func run() int {
@@ -62,11 +64,13 @@ func run() int {
 	authService := auth.New(store, access, tokens.Argon2id{}, time.Now)
 	accounts := httpapi.NewAccounts(config, authService, profiles, time.Now)
 	catalog := httpapi.NewExercises(config, authService, exercises.New(exercisedb.New(pool, time.Now)))
+	workoutAPI := httpapi.NewWorkouts(config, authService, workouts.New(workoutdb.New(pool, time.Now)))
 	srv := &http.Server{
 		Addr: "127.0.0.1:8080",
 		Handler: server.New(pool.Ping, logger, environment, func(mux *http.ServeMux) {
 			accounts.RegisterRoutes(mux)
 			catalog.RegisterRoutes(mux)
+			workoutAPI.RegisterRoutes(mux)
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
