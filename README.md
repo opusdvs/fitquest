@@ -39,6 +39,10 @@ curl -fsSL -o /dev/null http://127.0.0.1:8080/docs
 
 Откройте frontend по адресу из вывода Vite (обычно `http://localhost:5173`). Для остановки завершите процессы и выполните `docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml down`. Том базы сохраняется.
 
+## Развёртывание на сервере
+
+Порядок запуска и обновления стека HTTPS описан в [инструкции развёртывания](docs/operations/deployment.md).
+
 ## Проверки
 
 `make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку воспроизводимости генерации sqlc и API. `make test-contract` проверяет ответы аккаунтов по OpenAPI на изолированной PostgreSQL, которую запускает Docker Compose. После изменения OpenAPI выполните `pnpm generate:api`. Подробности описаны в [инструкции по генерации API](docs/development/api-generation.md).
