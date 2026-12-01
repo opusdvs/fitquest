@@ -83,6 +83,26 @@ func (q *Queries) IsActiveSession(ctx context.Context, arg IsActiveSessionParams
 	return exists, err
 }
 
+const lockActiveSession = `-- name: LockActiveSession :one
+SELECT id FROM sessions
+WHERE id = $1 AND account_id = $2
+  AND expires_at > $3 AND revoked_at IS NULL
+FOR UPDATE
+`
+
+type LockActiveSessionParams struct {
+	ID        pgtype.UUID
+	AccountID pgtype.UUID
+	Now       pgtype.Timestamptz
+}
+
+func (q *Queries) LockActiveSession(ctx context.Context, arg LockActiveSessionParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActiveSession, arg.ID, arg.AccountID, arg.Now)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockRefreshSession = `-- name: LockRefreshSession :one
 SELECT sessions.id, sessions.account_id, sessions.created_at, sessions.expires_at, sessions.revoked_at, refresh_tokens.used_at FROM refresh_tokens
 JOIN sessions ON sessions.id = refresh_tokens.session_id

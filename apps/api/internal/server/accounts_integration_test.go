@@ -27,6 +27,8 @@ import (
 	authdb "github.com/opusdvs/fitquest/apps/api/internal/auth/postgres"
 	"github.com/opusdvs/fitquest/apps/api/internal/auth/tokens"
 	"github.com/opusdvs/fitquest/apps/api/internal/db"
+	exercises "github.com/opusdvs/fitquest/apps/api/internal/exercises/app"
+	exercisedb "github.com/opusdvs/fitquest/apps/api/internal/exercises/postgres"
 	"github.com/opusdvs/fitquest/apps/api/internal/httpapi"
 	"github.com/opusdvs/fitquest/apps/api/internal/server"
 	userdb "github.com/opusdvs/fitquest/apps/api/internal/users/postgres"
@@ -77,8 +79,13 @@ func setup(t *testing.T) *environment {
 	authStore := authdb.New(pool, store)
 	env := &environment{pool: pool, signer: signer, spec: spec}
 	env.setTime(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
-	accounts := httpapi.NewAccounts(cfg, auth.New(authStore, signer, tokens.Argon2id{}, env.now), store, env.now)
-	env.handler = server.New(pool.Ping, slog.New(slog.NewJSONHandler(&env.log, nil)), "test", accounts.RegisterRoutes)
+	authService := auth.New(authStore, signer, tokens.Argon2id{}, env.now)
+	accounts := httpapi.NewAccounts(cfg, authService, store, env.now)
+	catalog := httpapi.NewExercises(cfg, authService, exercises.New(exercisedb.New(pool, env.now)))
+	env.handler = server.New(pool.Ping, slog.New(slog.NewJSONHandler(&env.log, nil)), "test", func(mux *http.ServeMux) {
+		accounts.RegisterRoutes(mux)
+		catalog.RegisterRoutes(mux)
+	})
 	env.operator = auth.NewOperator(authStore, env.now)
 	return env
 }

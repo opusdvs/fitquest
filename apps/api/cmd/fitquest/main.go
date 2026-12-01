@@ -13,6 +13,8 @@ import (
 	authdb "github.com/opusdvs/fitquest/apps/api/internal/auth/postgres"
 	"github.com/opusdvs/fitquest/apps/api/internal/auth/tokens"
 	"github.com/opusdvs/fitquest/apps/api/internal/db"
+	exercises "github.com/opusdvs/fitquest/apps/api/internal/exercises/app"
+	exercisedb "github.com/opusdvs/fitquest/apps/api/internal/exercises/postgres"
 	"github.com/opusdvs/fitquest/apps/api/internal/httpapi"
 	"github.com/opusdvs/fitquest/apps/api/internal/server"
 	userdb "github.com/opusdvs/fitquest/apps/api/internal/users/postgres"
@@ -40,7 +42,8 @@ func run() int {
 		return 1
 	}
 	defer pool.Close()
-	profiles := userdb.New(db.New(pool))
+	queries := db.New(pool)
+	profiles := userdb.New(queries)
 	store := authdb.New(pool, profiles)
 	if len(os.Args) > 1 {
 		return accountCommand(auth.NewOperator(store, time.Now), logger, os.Args[1:])
@@ -56,10 +59,15 @@ func run() int {
 		logger.Error(err.Error())
 		return 1
 	}
-	accounts := httpapi.NewAccounts(config, auth.New(store, access, tokens.Argon2id{}, time.Now), profiles, time.Now)
+	authService := auth.New(store, access, tokens.Argon2id{}, time.Now)
+	accounts := httpapi.NewAccounts(config, authService, profiles, time.Now)
+	catalog := httpapi.NewExercises(config, authService, exercises.New(exercisedb.New(pool, time.Now)))
 	srv := &http.Server{
-		Addr:              "127.0.0.1:8080",
-		Handler:           server.New(pool.Ping, logger, environment, accounts.RegisterRoutes),
+		Addr: "127.0.0.1:8080",
+		Handler: server.New(pool.Ping, logger, environment, func(mux *http.ServeMux) {
+			accounts.RegisterRoutes(mux)
+			catalog.RegisterRoutes(mux)
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

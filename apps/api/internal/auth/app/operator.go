@@ -53,6 +53,9 @@ func (s Operator) DeleteAccount(ctx context.Context, id uuid.UUID) error {
 		if active {
 			return ErrAccountActive
 		}
+		if err := tx.DeletePersonalExercises(ctx, id); err != nil {
+			return err
+		}
 		return tx.DeleteAccount(ctx, id)
 	})
 }

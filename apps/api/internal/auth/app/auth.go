@@ -73,6 +73,7 @@ type Tx interface {
 	CreateCredentials(context.Context, uuid.UUID, string) error
 	LockAccounts(context.Context, []uuid.UUID) (map[uuid.UUID]bool, error)
 	SetAccountActive(context.Context, uuid.UUID, bool) error
+	DeletePersonalExercises(context.Context, uuid.UUID) error
 	DeleteAccount(context.Context, uuid.UUID) error
 	RefreshAccountID(context.Context, TokenHash) (uuid.UUID, error)
 	LockRefreshSession(context.Context, TokenHash) (TokenSession, error)

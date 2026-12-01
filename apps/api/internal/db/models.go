@@ -22,6 +22,20 @@ type AccountCredential struct {
 	PasswordHash string
 }
 
+type Exercise struct {
+	ID         pgtype.UUID
+	CategoryID pgtype.UUID
+	Name       string
+	Type       string
+	OwnerID    pgtype.UUID
+}
+
+type ExerciseCategory struct {
+	ID   pgtype.UUID
+	Code string
+	Name string
+}
+
 type RefreshToken struct {
 	TokenHash []byte
 	SessionID pgtype.UUID

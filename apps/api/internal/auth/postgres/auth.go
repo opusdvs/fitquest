@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	auth "github.com/opusdvs/fitquest/apps/api/internal/auth/app"
 	"github.com/opusdvs/fitquest/apps/api/internal/db"
+	exercisedb "github.com/opusdvs/fitquest/apps/api/internal/exercises/postgres"
 	users "github.com/opusdvs/fitquest/apps/api/internal/users/app"
 	userdb "github.com/opusdvs/fitquest/apps/api/internal/users/postgres"
 )
@@ -49,6 +50,10 @@ func (s Store) Transact(ctx context.Context, action func(auth.Tx) error) error {
 type transaction struct {
 	userdb.Store
 	queries *db.Queries
+}
+
+func (t transaction) DeletePersonalExercises(ctx context.Context, id uuid.UUID) error {
+	return exercisedb.DeletePersonalExercises(ctx, t.queries, id)
 }
 
 func (t transaction) CreateCredentials(ctx context.Context, id uuid.UUID, hash string) error {

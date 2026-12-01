@@ -21,8 +21,8 @@ const (
 )
 
 type Accounts struct {
+	requestAccess
 	config       Config
-	auth         *auth.Service
 	profiles     users.Profiles
 	now          func() time.Time
 	registration *limiter
@@ -32,7 +32,7 @@ type Accounts struct {
 
 func NewAccounts(config Config, service *auth.Service, profiles users.Profiles, now func() time.Time) *Accounts {
 	return &Accounts{
-		config: config, auth: service, profiles: profiles, now: now,
+		requestAccess: requestAccess{origin: config.origin, auth: service}, config: config, profiles: profiles, now: now,
 		registration: newLimiter(now, 10), loginIP: newLimiter(now, 30), loginEmail: newLimiter(now, 10),
 	}
 }
@@ -46,10 +46,15 @@ func (a *Accounts) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH "+BasePath+"/profile", a.mutation(a.protected(a.updateProfile)))
 }
 
-func (a *Accounts) mutation(next http.HandlerFunc) http.HandlerFunc {
+type requestAccess struct {
+	origin string
+	auth   *auth.Service
+}
+
+func (a requestAccess) mutation(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		origins := r.Header.Values("Origin")
-		if len(origins) != 1 || origins[0] != a.config.origin {
+		if len(origins) != 1 || origins[0] != a.origin {
 			writeError(w, http.StatusForbidden, api.ErrorCodeOriginRejected, "Запрос отклонён проверкой источника.")
 			return
 		}
@@ -59,7 +64,7 @@ func (a *Accounts) mutation(next http.HandlerFunc) http.HandlerFunc {
 
 type identityKey struct{}
 
-func (a *Accounts) protected(next http.HandlerFunc) http.HandlerFunc {
+func (a requestAccess) protected(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		headers := r.Header.Values("Authorization")
 		if len(headers) == 0 {
