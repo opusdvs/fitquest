@@ -7,12 +7,15 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/opusdvs/fitquest/apps/api/internal/docs"
 )
 
 type Ping func(context.Context) error
 
-func New(ping Ping, logger *slog.Logger) http.Handler {
+func New(ping Ping, logger *slog.Logger, environment string) http.Handler {
 	mux := http.NewServeMux()
+	docs.Register(mux, environment)
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)

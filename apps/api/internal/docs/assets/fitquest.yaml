@@ -1,0 +1,1234 @@
+openapi: 3.1.1
+info:
+  title: FitQuest API
+  version: 0.1.0
+  description: |
+    API личного дневника тренировок. Владелец данных определяется по JWT и действующей серверной сессии.
+    Все ответы API содержат X-Request-ID и Cache-Control со значением no-store.
+    Ошибки возвращаются в едином формате Error. Поле requestId совпадает с X-Request-ID.
+servers:
+  - url: /api/v1
+    description: API на том же origin, что и веб-приложение.
+security:
+  - accessToken: []
+tags:
+  - name: Auth
+    description: Регистрация, вход, обновление токенов и выход.
+  - name: Profile
+    description: Профиль текущего пользователя.
+  - name: Exercises
+    description: Общий каталог и личные упражнения.
+  - name: Workouts
+    description: Тренировки, подходы и история.
+  - name: Calendar
+    description: Тренировки по локальным датам профиля.
+
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      tags: [Auth]
+      summary: Зарегистрировать аккаунт
+      description: >-
+        Создаёт аккаунт без сессии. При отсутствии часового пояса используется UTC.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/RegisterAccount'
+      responses:
+        '201':
+          $ref: '#/components/responses/AccountCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '409':
+          $ref: '#/components/responses/EmailConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [Auth]
+      summary: Войти в аккаунт
+      description: >-
+        Создаёт сессию активного аккаунта, возвращает access JWT и устанавливает refresh-cookie.
+        Неверные данные и неактивный аккаунт дают одинаковый ответ.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/Login'
+      responses:
+        '200':
+          $ref: '#/components/responses/TokensIssued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/refresh:
+    post:
+      operationId: refresh
+      tags: [Auth]
+      summary: Обновить токены текущей сессии
+      description: >-
+        Заменяет refresh-токен и выдаёт новый access JWT. Общий срок сессии не продлевается.
+        Повторное предъявление использованного refresh-токена отзывает его сессию.
+      security:
+        - refreshCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          $ref: '#/components/responses/TokensIssued'
+        '401':
+          $ref: '#/components/responses/RefreshRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [Auth]
+      summary: Выйти из текущей сессии
+      description: >-
+        Отзывает сессию, связанную с refresh-cookie, и удаляет cookie.
+        Отсутствие действующей сессии также даёт 204.
+      security:
+        - refreshCookie: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          $ref: '#/components/responses/SessionEnded'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [Profile]
+      summary: Получить свой профиль
+      responses:
+        '200':
+          $ref: '#/components/responses/Profile'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateProfile
+      tags: [Profile]
+      summary: Обновить часовой пояс профиля
+      description: >-
+        Меняет локальное представление истории и календаря. Сохранённые моменты тренировок остаются
+        прежними.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/UpdateProfile'
+      responses:
+        '200':
+          $ref: '#/components/responses/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /exercise-categories:
+    get:
+      operationId: listExerciseCategories
+      tags: [Exercises]
+      summary: Получить категории упражнений
+      responses:
+        '200':
+          $ref: '#/components/responses/ExerciseCategories'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /exercises:
+    get:
+      operationId: listExercises
+      tags: [Exercises]
+      summary: Получить доступные упражнения
+      description: >-
+        Возвращает предустановленные и личные упражнения текущего пользователя.
+      parameters:
+        - $ref: '#/components/parameters/CategoryFilter'
+      responses:
+        '200':
+          $ref: '#/components/responses/Exercises'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createExercise
+      tags: [Exercises]
+      summary: Создать личное упражнение
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/CreateExercise'
+      responses:
+        '201':
+          $ref: '#/components/responses/ExerciseCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /workouts:
+    get:
+      operationId: listWorkouts
+      tags: [Workouts]
+      summary: Получить историю тренировок
+      description: >-
+        Записи текущего пользователя отсортированы по убыванию времени начала и идентификатора. Для
+        продолжения используется nextCursor предыдущей страницы при его наличии.
+      parameters:
+        - $ref: '#/components/parameters/HistoryLimit'
+        - $ref: '#/components/parameters/HistoryCursor'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkoutHistory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createWorkout
+      tags: [Workouts]
+      summary: Записать тренировку
+      description: >-
+        Сохраняет тренировку, упражнения и подходы в одной транзакции. Для новых упражнений копирует
+        название и тип из доступного каталога.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/CreateWorkout'
+      responses:
+        '201':
+          $ref: '#/components/responses/WorkoutCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /workouts/{workoutId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkoutId'
+    get:
+      operationId: getWorkout
+      tags: [Workouts]
+      summary: Получить подробности тренировки
+      responses:
+        '200':
+          $ref: '#/components/responses/Workout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: replaceWorkout
+      tags: [Workouts]
+      summary: Заменить содержимое тренировки
+      description: >-
+        Передаётся полный новый состав тренировки. Запись с id обновляет существующее упражнение
+        этой тренировки. При прежнем exerciseId сохраняются название и тип из истории. При замене
+        exerciseId они берутся из каталога заново. Упражнения без id добавляются, пропущенные
+        упражнения и подходы удаляются. Ошибка отменяет всю операцию.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        $ref: '#/components/requestBodies/ReplaceWorkout'
+      responses:
+        '200':
+          $ref: '#/components/responses/Workout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteWorkout
+      tags: [Workouts]
+      summary: Удалить тренировку
+      description: >-
+        Удаляет тренировку вместе с её упражнениями и подходами.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          $ref: '#/components/responses/WorkoutDeleted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /calendar:
+    get:
+      operationId: getCalendarMonth
+      tags: [Calendar]
+      summary: Получить тренировки за месяц
+      description: >-
+        Возвращает дни с тренировками в часовом поясе профиля. Дни идут по возрастанию даты, внутри
+        дня сохраняются отдельные записи. При отсутствии тренировок массив days пуст.
+      parameters:
+        - $ref: '#/components/parameters/CalendarMonthQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/CalendarMonth'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access JWT из ответа входа или обновления токенов.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: fitquest_refresh
+      description: Непрозрачный refresh-токен из Set-Cookie. Браузер отправляет cookie автоматически.
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: >
+        Origin веб-приложения. Сервер отклоняет запрос с отсутствующим, повторным или
+        несовпадающим значением. В браузере заголовок добавляется автоматически.
+      schema:
+        type: string
+        format: uri
+      example: https://fitquest.example
+    WorkoutId:
+      name: workoutId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: '38f6197a-d7a3-479c-b99b-e9ed0d7f0030'
+    CategoryFilter:
+      name: categoryId
+      in: query
+      description: Ограничить выборку категорией. Для неизвестной категории список пуст.
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+    HistoryLimit:
+      name: limit
+      in: query
+      description: Максимальное количество записей на странице.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    HistoryCursor:
+      name: cursor
+      in: query
+      description: Непрозрачная строка nextCursor из предыдущего ответа истории.
+      schema:
+        $ref: '#/components/schemas/HistoryCursor'
+    CalendarMonthQuery:
+      name: month
+      in: query
+      required: true
+      description: Месяц в часовом поясе профиля.
+      schema:
+        $ref: '#/components/schemas/YearMonth'
+      example: '2026-11'
+  headers:
+    RequestId:
+      description: Идентификатор запроса для поиска в логах.
+      required: true
+      schema:
+        $ref: '#/components/schemas/RequestId'
+      example: 997785ec-a12c-47e7-8834-f2a7112a0c34
+    NoStore:
+      description: Ответ запрещено сохранять в HTTP-кэшах.
+      required: true
+      schema:
+        type: string
+        enum: [no-store]
+    BearerChallenge:
+      description: Запрос Bearer-аутентификации. Для недействительного JWT указан invalid_token.
+      required: true
+      schema:
+        type: string
+      example: 'Bearer realm="fitquest", error="invalid_token"'
+    RetryAfter:
+      description: Сколько секунд выждать перед новой попыткой.
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+      example: 60
+    RefreshCookieIssued:
+      description: >
+        Cookie fitquest_refresh содержит непрозрачный refresh-токен.
+        Сервер задаёт HttpOnly, SameSite=Lax, Path=/api/v1/auth и Secure при HTTPS.
+        Domain отсутствует. Max-Age соответствует оставшемуся сроку сессии.
+      required: true
+      schema:
+        type: string
+      example: fitquest_refresh=example-only; Path=/api/v1/auth; Max-Age=86400; HttpOnly; SameSite=Lax; Secure
+    RefreshCookieCleared:
+      description: Удаляет cookie fitquest_refresh с тем же путём и областью действия.
+      required: true
+      schema:
+        type: string
+      example: fitquest_refresh=; Path=/api/v1/auth; Max-Age=0; HttpOnly; SameSite=Lax; Secure
+  requestBodies:
+    RegisterAccount:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RegisterAccountInput'
+          example:
+            email: athlete@example.com
+            password: correct sample password
+            timeZone: Europe/Vilnius
+    Login:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LoginInput'
+          example:
+            email: athlete@example.com
+            password: correct sample password
+    UpdateProfile:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UpdateProfileInput'
+          example:
+            timeZone: Europe/Vilnius
+    CreateExercise:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CreateExerciseInput'
+          example:
+            categoryId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+            name: Жим гантелей
+            type: strength
+    CreateWorkout:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CreateWorkoutInput'
+          example:
+            startedAt: '2026-11-30T22:15:00+02:00'
+            exercises:
+              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+                sets:
+                  - {type: strength, repetitions: 10, weightGrams: 12500}
+              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0022'
+                sets:
+                  - {type: cardio, durationSeconds: 1800, distanceMeters: 4000}
+    ReplaceWorkout:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ReplaceWorkoutInput'
+          example:
+            startedAt: '2026-11-30T22:15:00+02:00'
+            exercises:
+              - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0031'
+                exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+                sets:
+                  - {type: strength, repetitions: 12, weightGrams: 12500}
+  schemas:
+    Identifier:
+      type: string
+      format: uuid
+    RequestId:
+      type: string
+      minLength: 1
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+    TimeZone:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: Идентификатор часового пояса IANA. Сервер проверяет его по базе часовых поясов.
+      examples: [Europe/Vilnius, UTC]
+    YearMonth:
+      type: string
+      pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+      description: Календарный месяц YYYY-MM с годом от 0001 до 9999.
+    WorkoutInstant:
+      type: string
+      format: date-time
+      description: Момент времени с явным смещением или UTC. Сервер возвращает время в UTC.
+    RegisterAccountInput:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          format: password
+          minLength: 15
+          maxLength: 128
+          writeOnly: true
+        timeZone:
+          $ref: '#/components/schemas/TimeZone'
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+    AccessTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, expiresAt]
+      properties:
+        accessToken:
+          type: string
+          minLength: 1
+          description: Подписанный JWT для заголовка Authorization.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Момент истечения JWT в UTC, совпадающий с claim exp.
+    UpdateProfileInput:
+      type: object
+      additionalProperties: false
+      required: [timeZone]
+      properties:
+        timeZone:
+          $ref: '#/components/schemas/TimeZone'
+    Profile:
+      type: object
+      required: [id, email, timeZone]
+      properties:
+        id:
+          $ref: '#/components/schemas/Identifier'
+        email:
+          $ref: '#/components/schemas/Email'
+        timeZone:
+          $ref: '#/components/schemas/TimeZone'
+    ExerciseCategory:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          $ref: '#/components/schemas/Identifier'
+        code:
+          type: string
+          minLength: 1
+          description: Стабильный код категории.
+        name:
+          type: string
+          minLength: 1
+    ExerciseType:
+      type: string
+      enum: [strength, cardio]
+    ExerciseName:
+      type: string
+      minLength: 1
+      maxLength: 120
+      description: Название содержит от 1 до 120 символов после удаления внешних пробелов.
+    CreateExerciseInput:
+      type: object
+      additionalProperties: false
+      required: [categoryId, name, type]
+      properties:
+        categoryId:
+          $ref: '#/components/schemas/Identifier'
+        name:
+          $ref: '#/components/schemas/ExerciseName'
+        type:
+          $ref: '#/components/schemas/ExerciseType'
+    Exercise:
+      type: object
+      required: [id, categoryId, name, type, scope]
+      properties:
+        id:
+          $ref: '#/components/schemas/Identifier'
+        categoryId:
+          $ref: '#/components/schemas/Identifier'
+        name:
+          $ref: '#/components/schemas/ExerciseName'
+        type:
+          $ref: '#/components/schemas/ExerciseType'
+        scope:
+          type: string
+          enum: [preset, personal]
+          description: Источник упражнения, общий каталог или личный каталог текущего пользователя.
+    StrengthSet:
+      type: object
+      additionalProperties: false
+      required: [type, repetitions, weightGrams]
+      properties:
+        type:
+          type: string
+          enum: [strength]
+        repetitions:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        weightGrams:
+          type: integer
+          minimum: 0
+          maximum: 2000000
+          description: Вес в граммах. Ноль означает подход без отягощения.
+    CardioSet:
+      type: object
+      additionalProperties: false
+      required: [type, durationSeconds]
+      properties:
+        type:
+          type: string
+          enum: [cardio]
+        durationSeconds:
+          type: integer
+          minimum: 1
+          maximum: 604800
+        distanceMeters:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: Дистанция в метрах. Отсутствие поля означает, что дистанция не указана.
+    WorkoutSet:
+      oneOf:
+        - $ref: '#/components/schemas/StrengthSet'
+        - $ref: '#/components/schemas/CardioSet'
+      discriminator:
+        propertyName: type
+        mapping:
+          strength: '#/components/schemas/StrengthSet'
+          cardio: '#/components/schemas/CardioSet'
+    WorkoutSetList:
+      type: array
+      minItems: 1
+      description: Подходы в порядке выполнения. Тип каждого подхода совпадает с типом упражнения.
+      items:
+        $ref: '#/components/schemas/WorkoutSet'
+    NewWorkoutExercise:
+      type: object
+      additionalProperties: false
+      required: [exerciseId, sets]
+      properties:
+        exerciseId:
+          $ref: '#/components/schemas/Identifier'
+        sets:
+          $ref: '#/components/schemas/WorkoutSetList'
+    ReplaceWorkoutExercise:
+      type: object
+      additionalProperties: false
+      required: [exerciseId, sets]
+      properties:
+        id:
+          description: Идентификатор упражнения в этой тренировке. При отсутствии добавляется новая запись.
+          $ref: '#/components/schemas/Identifier'
+        exerciseId:
+          $ref: '#/components/schemas/Identifier'
+        sets:
+          $ref: '#/components/schemas/WorkoutSetList'
+    CreateWorkoutInput:
+      type: object
+      additionalProperties: false
+      required: [startedAt, exercises]
+      properties:
+        startedAt:
+          $ref: '#/components/schemas/WorkoutInstant'
+        exercises:
+          type: array
+          minItems: 1
+          description: Упражнения в порядке выполнения.
+          items:
+            $ref: '#/components/schemas/NewWorkoutExercise'
+    ReplaceWorkoutInput:
+      type: object
+      additionalProperties: false
+      required: [startedAt, exercises]
+      properties:
+        startedAt:
+          $ref: '#/components/schemas/WorkoutInstant'
+        exercises:
+          type: array
+          minItems: 1
+          description: Упражнения в новом порядке выполнения. Переданные id должны быть уникальными.
+          items:
+            $ref: '#/components/schemas/ReplaceWorkoutExercise'
+    WorkoutExercise:
+      type: object
+      required: [id, exerciseId, name, type, sets]
+      properties:
+        id:
+          $ref: '#/components/schemas/Identifier'
+        exerciseId:
+          $ref: '#/components/schemas/Identifier'
+        name:
+          description: Название упражнения, сохранённое в истории.
+          $ref: '#/components/schemas/ExerciseName'
+        type:
+          description: Тип упражнения, сохранённый в истории.
+          $ref: '#/components/schemas/ExerciseType'
+        sets:
+          $ref: '#/components/schemas/WorkoutSetList'
+    Workout:
+      type: object
+      required: [id, startedAt, exercises]
+      properties:
+        id:
+          $ref: '#/components/schemas/Identifier'
+        startedAt:
+          $ref: '#/components/schemas/WorkoutInstant'
+        exercises:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WorkoutExercise'
+    WorkoutSummary:
+      type: object
+      required: [id, startedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Identifier'
+        startedAt:
+          $ref: '#/components/schemas/WorkoutInstant'
+    HistoryCursor:
+      type: string
+      minLength: 1
+      maxLength: 512
+    WorkoutHistory:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkoutSummary'
+        nextCursor:
+          description: Курсор следующей страницы. Поле отсутствует в конце истории.
+          $ref: '#/components/schemas/HistoryCursor'
+    CalendarDay:
+      type: object
+      required: [date, workouts]
+      properties:
+        date:
+          type: string
+          format: date
+          description: Локальная дата в часовом поясе профиля.
+        workouts:
+          type: array
+          minItems: 1
+          description: Отдельные тренировки по возрастанию времени начала и идентификатора.
+          items:
+            $ref: '#/components/schemas/WorkoutSummary'
+    CalendarMonth:
+      type: object
+      required: [month, timeZone, days]
+      properties:
+        month:
+          $ref: '#/components/schemas/YearMonth'
+        timeZone:
+          $ref: '#/components/schemas/TimeZone'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarDay'
+    FieldError:
+      type: object
+      required: [location, field, message]
+      properties:
+        location:
+          type: string
+          enum: [body, query, path]
+        field:
+          type: string
+          description: JSON Pointer для тела запроса или имя параметра для query и path.
+        message:
+          type: string
+          minLength: 1
+    Error:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+          enum:
+            - bad_request
+            - session_required
+            - invalid_credentials
+            - origin_rejected
+            - not_found
+            - email_conflict
+            - validation_failed
+            - rate_limited
+            - internal_error
+        message:
+          type: string
+          minLength: 1
+          description: Краткое сообщение об ошибке без секретов, личных данных или деталей сервера.
+        requestId:
+          $ref: '#/components/schemas/RequestId'
+        fieldErrors:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/FieldError'
+  examples:
+    Profile:
+      value:
+        id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0010'
+        email: athlete@example.com
+        timeZone: Europe/Vilnius
+    Workout:
+      value:
+        id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0030'
+        startedAt: '2026-11-30T20:15:00Z'
+        exercises:
+          - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0031'
+            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+            name: Жим гантелей
+            type: strength
+            sets:
+              - {type: strength, repetitions: 10, weightGrams: 12500}
+          - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0032'
+            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0022'
+            name: Бег
+            type: cardio
+            sets:
+              - {type: cardio, durationSeconds: 1800, distanceMeters: 4000}
+  responses:
+    AccountCreated:
+      description: Аккаунт создан. Для начала сессии нужен отдельный вход.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Profile'
+          examples:
+            sample:
+              $ref: '#/components/examples/Profile'
+    TokensIssued:
+      description: Выданы access JWT и одноразовый refresh-токен.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Set-Cookie:
+          $ref: '#/components/headers/RefreshCookieIssued'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AccessTokenResponse'
+          example:
+            accessToken: example-header.example-payload.example-signature
+            expiresAt: '2026-11-30T20:25:00Z'
+    SessionEnded:
+      description: Текущая сессия отозвана или уже отсутствует.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Set-Cookie:
+          $ref: '#/components/headers/RefreshCookieCleared'
+    Profile:
+      description: Текущий профиль.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Profile'
+          examples:
+            sample:
+              $ref: '#/components/examples/Profile'
+    ExerciseCategories:
+      description: Список общих категорий.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ExerciseCategory'
+          example:
+            - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+              code: upper-body
+              name: Верх тела
+    Exercises:
+      description: Доступные упражнения. При отсутствии результатов возвращается пустой массив.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Exercise'
+          example:
+            - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+              categoryId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+              name: Жим гантелей
+              type: strength
+              scope: personal
+    ExerciseCreated:
+      description: Личное упражнение создано.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Exercise'
+          example:
+            id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+            categoryId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+            name: Жим гантелей
+            type: strength
+            scope: personal
+    WorkoutHistory:
+      description: Страница истории тренировок.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WorkoutHistory'
+          example:
+            items:
+              - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0030'
+                startedAt: '2026-11-30T20:15:00Z'
+            nextCursor: sample-next-page
+    WorkoutCreated:
+      description: Тренировка записана.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Workout'
+          examples:
+            sample:
+              $ref: '#/components/examples/Workout'
+    Workout:
+      description: Полная запись тренировки.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Workout'
+          examples:
+            sample:
+              $ref: '#/components/examples/Workout'
+    WorkoutDeleted:
+      description: Тренировка удалена.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+    CalendarMonth:
+      description: Тренировки за календарный месяц.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CalendarMonth'
+          example:
+            month: '2026-11'
+            timeZone: Europe/Vilnius
+            days:
+              - date: '2026-11-30'
+                workouts:
+                  - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0040'
+                    startedAt: '2026-11-30T08:30:00Z'
+                  - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0030'
+                    startedAt: '2026-11-30T20:15:00Z'
+    BadRequest:
+      description: Запрос не удалось разобрать, параметр имеет недопустимый формат или курсор недействителен.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: bad_request
+            message: Некорректный формат запроса.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+    SessionRequired:
+      description: Access JWT отсутствует, недействителен или относится к неактивной сессии.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        WWW-Authenticate:
+          $ref: '#/components/headers/BearerChallenge'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: session_required
+            message: Войдите в аккаунт.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+    RefreshRequired:
+      description: Сессию нельзя обновить. Требуется повторный вход.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Set-Cookie:
+          $ref: '#/components/headers/RefreshCookieCleared'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: session_required
+            message: Войдите в аккаунт.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+    InvalidCredentials:
+      description: Учётные данные не подтверждены.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: invalid_credentials
+            message: Не удалось войти с указанными данными.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+    OriginRejected:
+      description: Проверка Origin завершилась отказом.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: origin_rejected
+            message: Запрос отклонён проверкой источника.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+    NotFound:
+      description: Ресурс отсутствует или недоступен текущему пользователю.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: not_found
+            message: Запись не найдена.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+    EmailConflict:
+      description: Аккаунт с нормализованным email уже существует.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: email_conflict
+            message: Аккаунт с этим адресом уже существует.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+            fieldErrors:
+              - location: body
+                field: /email
+                message: Укажите другой адрес.
+    ValidationFailed:
+      description: Запрос разобран, но значения нарушают ограничения операции.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: validation_failed
+            message: Проверьте значения полей.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+            fieldErrors:
+              - location: body
+                field: /exercises/0/sets/0/repetitions
+                message: Укажите число повторений от 1 до 10000.
+    RateLimited:
+      description: Исчерпан лимит попыток. Запрос можно повторить после указанной задержки.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: rate_limited
+            message: Слишком много попыток. Повторите позже.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'
+    InternalError:
+      description: Непредвиденная ошибка сервера.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: internal_error
+            message: Не удалось выполнить операцию.
+            requestId: '997785ec-a12c-47e7-8834-f2a7112a0c34'

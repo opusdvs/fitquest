@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func TestHealthAndLogging(t *testing.T) {
 					return errors.New("secret")
 				}
 				return nil
-			}, slog.New(slog.NewJSONHandler(&out, nil)))
+			}, slog.New(slog.NewJSONHandler(&out, nil)), "")
 			req := httptest.NewRequest(http.MethodGet, tc.path, strings.NewReader("password secret workout"))
 			req.Header.Set("Cookie", "secret")
 			req.Header.Set("Authorization", "secret")
@@ -49,6 +50,52 @@ func TestHealthAndLogging(t *testing.T) {
 			}
 			if strings.Contains(out.String(), "secret") || strings.Contains(out.String(), "password") || strings.Contains(out.String(), "workout") {
 				t.Fatal("sensitive data logged")
+			}
+		})
+	}
+}
+
+func TestSwaggerRoutes(t *testing.T) {
+	for _, environment := range []string{"local", "test", "", "production"} {
+		t.Run(environment, func(t *testing.T) {
+			h := New(func(context.Context) error { return nil }, slog.New(slog.NewJSONHandler(io.Discard, nil)), environment)
+			for _, route := range []struct {
+				path        string
+				contentType string
+				body        string
+				status      int
+			}{
+				{"/docs", "", "", http.StatusPermanentRedirect},
+				{"/docs/", "text/html", "<title>FitQuest API</title>", http.StatusOK},
+				{"/docs/swagger-initializer.js", "text/javascript", "./fitquest.yaml", http.StatusOK},
+				{"/docs/swagger-ui.css", "text/css", ".swagger-ui", http.StatusOK},
+				{"/docs/swagger-ui-bundle.js", "text/javascript", "SwaggerUIBundle", http.StatusOK},
+				{"/docs/favicon-32x32.png", "image/png", "", http.StatusOK},
+				{"/docs/fitquest.yaml", "application/yaml", "openapi: 3.1.1", http.StatusOK},
+				{"/docs/missing", "", "", http.StatusNotFound},
+				{"/api/v1/profile", "", "", http.StatusNotFound},
+			} {
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, route.path, nil))
+				want := route.status
+				if environment != "local" && environment != "test" {
+					want = http.StatusNotFound
+				}
+				if w.Code != want {
+					t.Errorf("%s: status = %d, want %d", route.path, w.Code, want)
+					continue
+				}
+				switch want {
+				case http.StatusPermanentRedirect:
+					if w.Header().Get("Location") != "/docs/" {
+						t.Errorf("%s: unexpected redirect %q", route.path, w.Header().Get("Location"))
+					}
+				case http.StatusOK:
+					if !strings.HasPrefix(w.Header().Get("Content-Type"), route.contentType) ||
+						!strings.Contains(w.Body.String(), route.body) {
+						t.Errorf("%s: unexpected response body or type %q", route.path, w.Header().Get("Content-Type"))
+					}
+				}
 			}
 		})
 	}
