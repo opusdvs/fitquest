@@ -1,5 +1,11 @@
 {
   "name": "fitquest",
   "private": true,
-  "packageManager": "pnpm@12.24.0"
+  "packageManager": "pnpm@12.24.0",
+  "scripts": {
+    "generate:api": "go -C apps/api tool oapi-codegen -config oapi-codegen.yaml ../../contracts/openapi/fitquest.yaml && pnpm --filter @fitquest/api-client generate && node scripts/sync-docs.mjs"
+  },
+  "devDependencies": {
+    "swagger-ui-dist": "5.36.0"
+  }
 }
