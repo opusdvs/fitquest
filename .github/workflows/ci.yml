@@ -21,3 +21,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: make check
+      - run: make test-integration

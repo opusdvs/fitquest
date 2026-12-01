@@ -9,7 +9,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	auth "github.com/opusdvs/fitquest/apps/api/internal/auth/app"
+	authdb "github.com/opusdvs/fitquest/apps/api/internal/auth/postgres"
+	"github.com/opusdvs/fitquest/apps/api/internal/auth/tokens"
+	"github.com/opusdvs/fitquest/apps/api/internal/db"
+	"github.com/opusdvs/fitquest/apps/api/internal/httpapi"
 	"github.com/opusdvs/fitquest/apps/api/internal/server"
+	userdb "github.com/opusdvs/fitquest/apps/api/internal/users/postgres"
 )
 
 func run() int {
@@ -34,10 +40,30 @@ func run() int {
 		return 1
 	}
 	defer pool.Close()
+	profiles := userdb.New(db.New(pool))
+	store := authdb.New(pool, profiles)
+	if len(os.Args) > 1 {
+		return accountCommand(auth.NewOperator(store, time.Now), logger, os.Args[1:])
+	}
+	environment := os.Getenv("FITQUEST_ENV")
+	config, err := httpapi.NewConfig(os.Getenv("PUBLIC_ORIGIN"), os.Getenv("TRUSTED_PROXY_CIDRS"), environment)
+	if err != nil {
+		logger.Error(err.Error())
+		return 1
+	}
+	access, err := tokens.NewJWT(os.Getenv("PUBLIC_ORIGIN"), os.Getenv("AUTH_JWT_KEY"))
+	if err != nil {
+		logger.Error(err.Error())
+		return 1
+	}
+	accounts := httpapi.NewAccounts(config, auth.New(store, access, tokens.Argon2id{}, time.Now), profiles, time.Now)
 	srv := &http.Server{
 		Addr:              "127.0.0.1:8080",
-		Handler:           server.New(pool.Ping, logger, os.Getenv("FITQUEST_ENV")),
+		Handler:           server.New(pool.Ping, logger, environment, accounts.RegisterRoutes),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	if err := srv.ListenAndServe(); err != nil {
 		logger.Error("server stopped")
