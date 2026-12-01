@@ -24,3 +24,14 @@ go test ./...
 ```sh
 docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml down
 ```
+
+## Сервер API
+
+Укажите адрес базы через `DATABASE_URL` (не включайте пароль в журналы) и запустите сервер из корня репозитория:
+
+```sh
+export DATABASE_URL='postgres://fitquest:LOCAL_PASSWORD@127.0.0.1:5432/fitquest?sslmode=disable'
+go -C apps/api run ./cmd/fitquest
+```
+
+Сервер слушает `127.0.0.1:8080`. `GET /livez` проверяет процесс, `GET /readyz` — доступность PostgreSQL с таймаутом в одну секунду. Логи в формате JSON выводятся в stdout; `LOG_LEVEL` задаёт уровень (по умолчанию `INFO`). Сервер генерирует `X-Request-ID` для каждого запроса. Для проверок без Docker выполните `go -C apps/api test ./...`.
