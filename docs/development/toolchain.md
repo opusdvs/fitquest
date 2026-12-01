@@ -52,3 +52,9 @@ CI должен устанавливать зависимости с неизм�
 Go-модуль `apps/api` использует Go 1.27.4. Инструменты sqlc 1.31.1, Goose 3.30.2 и oapi-codegen 2.9.0 закреплены в `go.mod` и запускаются из корня командами `go -C apps/api tool sqlc version`, `go -C apps/api tool goose -version` и `go -C apps/api tool oapi-codegen -version`.
 
 Проверено локально на Go 1.27.4: `go -C apps/api mod tidy -diff`, `go -C apps/api mod verify`, `go -C apps/api test -mod=readonly ./...` и сборка `go -C apps/api build -mod=readonly -trimpath -o /tmp/fitquest-scaffold-binary ./cmd/fitquest`. Собранный файл завершился с кодом 0. Для сборки инструментов в среде с ограниченной памятью использовались `GOMAXPROCS=1` и `GOGC=25`.
+
+## Каркас frontend
+
+Node.js 26.13.1 закреплён в `.nvmrc`, pnpm 12.24.0 — в корневом `package.json`. Из корня выполните `pnpm install --frozen-lockfile`, затем `pnpm --dir apps/web build`. Для разработки доступна команда `pnpm --dir apps/web dev`.
+
+Установка и production-сборка проверены на чистой копии файлов с Node.js 26.13.1 и pnpm 12.24.0. Для браузерной проверки нужны системные библиотеки Chromium и работающий sandbox, как описано в [стратегии тестирования](testing.md#зависимости-браузера).
