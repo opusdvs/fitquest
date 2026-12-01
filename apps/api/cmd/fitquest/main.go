@@ -68,8 +68,12 @@ func run() int {
 	workoutService := workouts.New(workoutdb.New(pool, time.Now))
 	workoutAPI := httpapi.NewWorkouts(config, authService, workoutService)
 	calendarAPI := httpapi.NewCalendar(authService, calendar.New(profiles, workoutService))
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
 	srv := &http.Server{
-		Addr: "127.0.0.1:8080",
+		Addr: addr,
 		Handler: server.New(pool.Ping, logger, environment, func(mux *http.ServeMux) {
 			accounts.RegisterRoutes(mux)
 			catalog.RegisterRoutes(mux)

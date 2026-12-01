@@ -1,0 +1,102 @@
+name: fitquest-deploy
+
+x-database-url: &database-url
+  postgres://fitquest:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fitquest?sslmode=disable&connect_timeout=5
+
+services:
+  postgres:
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_DB: fitquest
+      POSTGRES_USER: fitquest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    networks:
+      - database
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fitquest", "-d", "fitquest"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    image: fitquest-migrate:${FITQUEST_REVISION:?Set FITQUEST_REVISION}
+    build:
+      context: ../..
+      dockerfile: deploy/server/api.Dockerfile
+      target: migrate
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: *database-url
+    networks:
+      - database
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: fitquest-api:${FITQUEST_REVISION:?Set FITQUEST_REVISION}
+    build:
+      context: ../..
+      dockerfile: deploy/server/api.Dockerfile
+      target: api
+    environment:
+      FITQUEST_ENV: production
+      HTTP_ADDR: 0.0.0.0:8080
+      DATABASE_URL: *database-url
+      PUBLIC_ORIGIN: https://${FITQUEST_DOMAIN:?Set FITQUEST_DOMAIN}
+      AUTH_JWT_KEY: ${AUTH_JWT_KEY:?Set AUTH_JWT_KEY}
+      TRUSTED_PROXY_CIDRS: ${FITQUEST_CADDY_IP:-172.30.252.2}/32
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks:
+      - edge
+      - database
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "2", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  caddy:
+    image: fitquest-caddy:${FITQUEST_REVISION:?Set FITQUEST_REVISION}
+    build:
+      context: ../..
+      dockerfile: deploy/server/caddy.Dockerfile
+    environment:
+      FITQUEST_DOMAIN: ${FITQUEST_DOMAIN:?Set FITQUEST_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      edge:
+        ipv4_address: ${FITQUEST_CADDY_IP:-172.30.252.2}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${FITQUEST_EDGE_SUBNET:-172.30.252.0/28}
+          ip_range: ${FITQUEST_EDGE_DYNAMIC_RANGE:-172.30.252.8/29}
+  database:
+    internal: true
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
