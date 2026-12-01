@@ -4,3 +4,5 @@ dist/
 
 # Local environment
 deploy/compose/.env
+
+deploy/server/.env

@@ -1,0 +1,28 @@
+{$FITQUEST_DOMAIN} {
+	@api path /api /api/* /livez /readyz
+	handle @api {
+		reverse_proxy api:8080
+	}
+
+	@docs path /docs /docs/*
+	handle @docs {
+		respond 404
+	}
+
+	@assets path /assets /assets/*
+	handle @assets {
+		root /srv
+		file_server
+	}
+
+	@web method GET HEAD
+	handle @web {
+		root /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	handle {
+		respond 405
+	}
+}
