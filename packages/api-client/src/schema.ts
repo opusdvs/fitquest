@@ -152,7 +152,7 @@ export interface paths {
         };
         /**
          * Получить историю тренировок
-         * @description Записи текущего пользователя отсортированы по убыванию времени начала и идентификатора. Для продолжения используется nextCursor предыдущей страницы при его наличии.
+         * @description Записи текущего пользователя отсортированы по убыванию времени начала и идентификатора. Для продолжения используется nextCursor предыдущей страницы при его наличии. Каждая страница отражает текущие данные. После изменения времени тренировки начните обход с первой страницы.
          */
         get: operations["listWorkouts"];
         put?: never;
@@ -853,6 +853,7 @@ export interface components {
                 "application/json": components["schemas"]["CreateExerciseInput"];
             };
         };
+        /** @description Максимальный размер JSON-тела составляет 1 МиБ. */
         CreateWorkout: {
             content: {
                 /**
@@ -860,7 +861,7 @@ export interface components {
                  *       "startedAt": "2026-11-30T22:15:00+02:00",
                  *       "exercises": [
                  *         {
-                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0021",
+                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0042",
                  *           "sets": [
                  *             {
                  *               "type": "strength",
@@ -870,7 +871,7 @@ export interface components {
                  *           ]
                  *         },
                  *         {
-                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0022",
+                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0046",
                  *           "sets": [
                  *             {
                  *               "type": "cardio",
@@ -885,6 +886,7 @@ export interface components {
                 "application/json": components["schemas"]["CreateWorkoutInput"];
             };
         };
+        /** @description Максимальный размер JSON-тела составляет 1 МиБ. */
         ReplaceWorkout: {
             content: {
                 /**
@@ -893,7 +895,7 @@ export interface components {
                  *       "exercises": [
                  *         {
                  *           "id": "38f6197a-d7a3-479c-b99b-e9ed0d7f0031",
-                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0021",
+                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0042",
                  *           "sets": [
                  *             {
                  *               "type": "strength",

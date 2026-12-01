@@ -20,6 +20,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
+	"github.com/getkin/kin-openapi/routers/legacy"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/opusdvs/fitquest/apps/api/internal/api"
@@ -32,6 +33,8 @@ import (
 	"github.com/opusdvs/fitquest/apps/api/internal/httpapi"
 	"github.com/opusdvs/fitquest/apps/api/internal/server"
 	userdb "github.com/opusdvs/fitquest/apps/api/internal/users/postgres"
+	workouts "github.com/opusdvs/fitquest/apps/api/internal/workouts/app"
+	workoutdb "github.com/opusdvs/fitquest/apps/api/internal/workouts/postgres"
 )
 
 const (
@@ -44,7 +47,7 @@ type environment struct {
 	operator auth.Operator
 	signer   tokens.JWT
 	handler  http.Handler
-	spec     *openapi3.T
+	routes   routers.Router
 	clock    atomic.Int64
 	log      bytes.Buffer
 }
@@ -67,6 +70,10 @@ func setup(t *testing.T) *environment {
 	if err != nil {
 		t.Fatal(err)
 	}
+	routes, err := legacy.NewRouter(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cfg, err := httpapi.NewConfig(origin, "192.0.2.0/24", "test")
 	if err != nil {
 		t.Fatal(err)
@@ -77,14 +84,16 @@ func setup(t *testing.T) *environment {
 	}
 	store := userdb.New(db.New(pool))
 	authStore := authdb.New(pool, store)
-	env := &environment{pool: pool, signer: signer, spec: spec}
+	env := &environment{pool: pool, signer: signer, routes: routes}
 	env.setTime(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
 	authService := auth.New(authStore, signer, tokens.Argon2id{}, env.now)
 	accounts := httpapi.NewAccounts(cfg, authService, store, env.now)
 	catalog := httpapi.NewExercises(cfg, authService, exercises.New(exercisedb.New(pool, env.now)))
+	workoutAPI := httpapi.NewWorkouts(cfg, authService, workouts.New(workoutdb.New(pool, env.now)))
 	env.handler = server.New(pool.Ping, slog.New(slog.NewJSONHandler(&env.log, nil)), "test", func(mux *http.ServeMux) {
 		accounts.RegisterRoutes(mux)
 		catalog.RegisterRoutes(mux)
+		workoutAPI.RegisterRoutes(mux)
 	})
 	env.operator = auth.NewOperator(authStore, env.now)
 	return env
@@ -94,7 +103,7 @@ func (e *environment) setTime(value time.Time) { e.clock.Store(value.UnixNano())
 func (e *environment) now() time.Time          { return time.Unix(0, e.clock.Load()).UTC() }
 
 func makeRequest(method, path, body string) *http.Request {
-	r := httptest.NewRequest(method, origin+httpapi.BasePath+path, strings.NewReader(body))
+	r := httptest.NewRequest(method, httpapi.BasePath+path, strings.NewReader(body))
 	r.Header.Set("Origin", origin)
 	r.Header.Set("Content-Type", "application/json")
 	return r
@@ -111,19 +120,17 @@ func (e *environment) check(t *testing.T, r *http.Request, w *httptest.ResponseR
 	if w.Code != status {
 		t.Fatalf("%s %s: got status %d, want %d", r.Method, r.URL.Path, w.Code, status)
 	}
-	path := strings.TrimPrefix(r.URL.Path, httpapi.BasePath)
-	item := e.spec.Paths.Find(path)
-	if item == nil || item.GetOperation(r.Method) == nil {
-		t.Fatalf("no matching OpenAPI operation for %s %s", r.Method, path)
+	route, params, err := e.routes.FindRoute(r)
+	if err != nil {
+		t.Fatalf("no matching OpenAPI operation for %s %s: %v", r.Method, r.URL.Path, err)
 	}
-	route := &routers.Route{Spec: e.spec, Path: path, PathItem: item, Method: r.Method, Operation: item.GetOperation(r.Method)}
 	input := &openapi3filter.ResponseValidationInput{
-		RequestValidationInput: &openapi3filter.RequestValidationInput{Request: r, Route: route},
+		RequestValidationInput: &openapi3filter.RequestValidationInput{Request: r, Route: route, PathParams: params},
 		Status:                 w.Code, Header: w.Header(),
 		Options: &openapi3filter.Options{IncludeResponseStatus: true},
 	}
 	if err := openapi3filter.ValidateResponse(t.Context(), input.SetBodyBytes(w.Body.Bytes())); err != nil {
-		t.Fatalf("%s %s %d: %v", r.Method, path, status, err)
+		t.Fatalf("%s %s %d: %v", r.Method, r.URL.Path, status, err)
 	}
 	if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Request-ID") == "" {
 		t.Fatal("missing common API headers")

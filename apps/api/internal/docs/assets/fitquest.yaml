@@ -223,7 +223,8 @@ paths:
       summary: Получить историю тренировок
       description: >-
         Записи текущего пользователя отсортированы по убыванию времени начала и идентификатора. Для
-        продолжения используется nextCursor предыдущей страницы при его наличии.
+        продолжения используется nextCursor предыдущей страницы при его наличии. Каждая страница
+        отражает текущие данные. После изменения времени тренировки начните обход с первой страницы.
       parameters:
         - $ref: '#/components/parameters/HistoryLimit'
         - $ref: '#/components/parameters/HistoryCursor'
@@ -495,6 +496,7 @@ components:
             type: strength
     CreateWorkout:
       required: true
+      description: Максимальный размер JSON-тела составляет 1 МиБ.
       content:
         application/json:
           schema:
@@ -502,14 +504,15 @@ components:
           example:
             startedAt: '2026-11-30T22:15:00+02:00'
             exercises:
-              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0042'
                 sets:
                   - {type: strength, repetitions: 10, weightGrams: 12500}
-              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0022'
+              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0046'
                 sets:
                   - {type: cardio, durationSeconds: 1800, distanceMeters: 4000}
     ReplaceWorkout:
       required: true
+      description: Максимальный размер JSON-тела составляет 1 МиБ.
       content:
         application/json:
           schema:
@@ -518,7 +521,7 @@ components:
             startedAt: '2026-11-30T22:15:00+02:00'
             exercises:
               - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0031'
-                exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+                exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0042'
                 sets:
                   - {type: strength, repetitions: 12, weightGrams: 12500}
   schemas:
@@ -878,13 +881,13 @@ components:
         startedAt: '2026-11-30T20:15:00Z'
         exercises:
           - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0031'
-            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
+            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0042'
             name: Жим гантелей
             type: strength
             sets:
               - {type: strength, repetitions: 10, weightGrams: 12500}
           - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0032'
-            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0022'
+            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0046'
             name: Бег
             type: cardio
             sets:

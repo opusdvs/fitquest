@@ -14,6 +14,7 @@ import (
 	exercisedb "github.com/opusdvs/fitquest/apps/api/internal/exercises/postgres"
 	users "github.com/opusdvs/fitquest/apps/api/internal/users/app"
 	userdb "github.com/opusdvs/fitquest/apps/api/internal/users/postgres"
+	workoutdb "github.com/opusdvs/fitquest/apps/api/internal/workouts/postgres"
 )
 
 type Store struct {
@@ -50,6 +51,10 @@ func (s Store) Transact(ctx context.Context, action func(auth.Tx) error) error {
 type transaction struct {
 	userdb.Store
 	queries *db.Queries
+}
+
+func (t transaction) DeleteWorkouts(ctx context.Context, id uuid.UUID) error {
+	return workoutdb.DeleteByOwner(ctx, t.queries, id)
 }
 
 func (t transaction) DeletePersonalExercises(ctx context.Context, id uuid.UUID) error {
