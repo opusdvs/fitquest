@@ -12,6 +12,7 @@ import (
 	auth "github.com/opusdvs/fitquest/apps/api/internal/auth/app"
 	authdb "github.com/opusdvs/fitquest/apps/api/internal/auth/postgres"
 	"github.com/opusdvs/fitquest/apps/api/internal/auth/tokens"
+	calendar "github.com/opusdvs/fitquest/apps/api/internal/calendar/app"
 	"github.com/opusdvs/fitquest/apps/api/internal/db"
 	exercises "github.com/opusdvs/fitquest/apps/api/internal/exercises/app"
 	exercisedb "github.com/opusdvs/fitquest/apps/api/internal/exercises/postgres"
@@ -64,13 +65,16 @@ func run() int {
 	authService := auth.New(store, access, tokens.Argon2id{}, time.Now)
 	accounts := httpapi.NewAccounts(config, authService, profiles, time.Now)
 	catalog := httpapi.NewExercises(config, authService, exercises.New(exercisedb.New(pool, time.Now)))
-	workoutAPI := httpapi.NewWorkouts(config, authService, workouts.New(workoutdb.New(pool, time.Now)))
+	workoutService := workouts.New(workoutdb.New(pool, time.Now))
+	workoutAPI := httpapi.NewWorkouts(config, authService, workoutService)
+	calendarAPI := httpapi.NewCalendar(authService, calendar.New(profiles, workoutService))
 	srv := &http.Server{
 		Addr: "127.0.0.1:8080",
 		Handler: server.New(pool.Ping, logger, environment, func(mux *http.ServeMux) {
 			accounts.RegisterRoutes(mux)
 			catalog.RegisterRoutes(mux)
 			workoutAPI.RegisterRoutes(mux)
+			calendarAPI.RegisterRoutes(mux)
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

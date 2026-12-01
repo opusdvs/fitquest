@@ -62,6 +62,7 @@ type Store interface {
 	Transact(context.Context, uuid.UUID, uuid.UUID, func(Tx) error) error
 	Get(context.Context, uuid.UUID, uuid.UUID) (Workout, error)
 	List(context.Context, uuid.UUID, *Summary, int) ([]Summary, error)
+	ListInRange(context.Context, uuid.UUID, time.Time, time.Time) ([]Summary, error)
 }
 
 type Tx interface {
@@ -98,6 +99,10 @@ func (s Service) List(ctx context.Context, owner uuid.UUID, after *Summary, limi
 	}
 	next := items[limit-1]
 	return Page{Items: items[:limit], Next: &next}, nil
+}
+
+func (s Service) ListInRange(ctx context.Context, owner uuid.UUID, start, end time.Time) ([]Summary, error) {
+	return s.store.ListInRange(ctx, owner, start, end)
 }
 
 func (s Service) Create(ctx context.Context, owner, session uuid.UUID, input Input) (Workout, error) {

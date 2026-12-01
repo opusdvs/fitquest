@@ -11,6 +11,13 @@ WHERE owner_id = sqlc.arg(owner_id)
 ORDER BY started_at DESC, id DESC
 LIMIT sqlc.arg(page_size);
 
+-- name: ListWorkoutsInRange :many
+SELECT id, started_at FROM workouts
+WHERE owner_id = sqlc.arg(owner_id)
+  AND started_at >= sqlc.arg(range_start)
+  AND started_at < sqlc.arg(range_end)
+ORDER BY started_at ASC, id ASC;
+
 -- name: GetWorkout :many
 SELECT w.id, w.started_at, e.id AS workout_exercise_id, e.exercise_id, e.name, e.type,
        s.repetitions, s.weight_grams, s.duration_seconds, s.distance_meters

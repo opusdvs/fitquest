@@ -85,6 +85,20 @@ func (s Store) List(ctx context.Context, owner uuid.UUID, after *workouts.Summar
 	return result, nil
 }
 
+func (s Store) ListInRange(ctx context.Context, owner uuid.UUID, start, end time.Time) ([]workouts.Summary, error) {
+	rows, err := s.queries.ListWorkoutsInRange(ctx, db.ListWorkoutsInRangeParams{
+		OwnerID: key(owner), RangeStart: timestamp(start), RangeEnd: timestamp(end),
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]workouts.Summary, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, summary(row.ID, row.StartedAt))
+	}
+	return result, nil
+}
+
 type transaction struct {
 	queries *db.Queries
 	now     pgtype.Timestamptz
