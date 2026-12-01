@@ -2,42 +2,86 @@
 
 API поддерживает регистрацию, вход, выход и профиль с часовым поясом. Веб-приложение пока показывает стартовую страницу.
 
-## Локальный запуск
+## Локальный запуск со Swagger
 
-Нужны Go и Node.js версий из `apps/api/go.mod` и `.nvmrc`, pnpm из `package.json`, Make, Docker Engine и Docker Compose. Команды проверки используют `curl`. Проверьте активный Docker context и свободные порты 5432, 8080 и 5173. Подробности и ограничения базы описаны в [инструкции](docs/development/local-database.md).
+Выполняйте команды из корня репозитория на машине, где работает API. Нужны Go версии из `apps/api/go.mod`, Docker Engine, Docker Compose и `curl`. Для запуска frontend также нужны Node.js и pnpm версий из `.nvmrc` и `package.json`.
+
+### PostgreSQL и миграции
+
+Проверьте `docker context show` и доступность порта `5432` для локальной PostgreSQL. При первом запуске создайте файл окружения.
+
+```sh
+if [ ! -f deploy/compose/.env ]; then
+  (umask 077; cp deploy/compose/.env.example deploy/compose/.env)
+fi
+```
+
+Перед первой инициализацией тома задайте локальный пароль в `deploy/compose/.env`. Для существующей базы используйте её текущие учётные данные. Запустите PostgreSQL и подставьте пароль в строку подключения. Если пароль содержит специальные символы, закодируйте их для URL. Если задан другой `POSTGRES_PORT`, используйте его в строке подключения.
+
+```sh
+docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml up -d --wait
+
+export DATABASE_URL='postgres://fitquest:LOCAL_PASSWORD@127.0.0.1:5432/fitquest?sslmode=disable'
+go -C apps/api tool goose -dir db/migrations postgres "$DATABASE_URL" up
+```
+
+[Подробности о локальной базе и миграциях](docs/development/local-database.md)
+
+### Go API и Swagger UI
+
+В том же терминале запустите API в режиме `local`. Если порт `8080` уже занят экземпляром FitQuest, можно использовать этот экземпляр или остановить его перед повторным запуском.
+
+```sh
+export AUTH_JWT_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
+FITQUEST_ENV=local \
+HTTP_ADDR=127.0.0.1:8080 \
+PUBLIC_ORIGIN=http://127.0.0.1:8080 \
+go -C apps/api run ./cmd/fitquest
+```
+
+В другом терминале проверьте готовность API и доступность Swagger UI.
+
+```sh
+curl -fsS http://127.0.0.1:8080/readyz
+curl -fsS -o /dev/null http://127.0.0.1:8080/docs/
+```
+
+Откройте [Swagger UI на порту 8080](http://127.0.0.1:8080/docs/). Для просмотра контракта достаточно работающего API. Для запросов через **Try it out**, которые обращаются к данным, нужна запущенная PostgreSQL с применёнными миграциями.
+
+### Frontend
+
+Для работы с веб-клиентом откройте отдельный терминал на машине разработки:
 
 ```sh
 pnpm install --frozen-lockfile
-cp deploy/compose/.env.example deploy/compose/.env
-# Задайте локальный пароль в deploy/compose/.env.
-docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml up -d --wait
+pnpm --dir apps/web dev --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-В терминале для API укажите свои учётные данные, примените миграции и запустите сервер:
+Vite обслуживает веб-клиент по адресу [http://127.0.0.1:5173/](http://127.0.0.1:5173/). Swagger остаётся на порту `8080`.
+
+### Доступ через SSH
+
+Если API запущен на удалённом сервере, откройте туннель **на своём компьютере**. Подставьте имя пользователя и адрес, которые используете для подключения к серверу.
 
 ```sh
-export PUBLIC_ORIGIN=http://127.0.0.1:8080
-export AUTH_JWT_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
-export DATABASE_URL='postgres://fitquest:LOCAL_PASSWORD@127.0.0.1:5432/fitquest?sslmode=disable'
-go -C apps/api tool goose -dir db/migrations postgres "$DATABASE_URL" up
-FITQUEST_ENV=local go -C apps/api run ./cmd/fitquest
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:8080:127.0.0.1:8080 \
+  user@server
 ```
 
-В другом терминале запустите frontend:
+Оставьте SSH-сессию открытой и перейдите на [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) на своём компьютере. Чтобы открыть и frontend, добавьте к той же команде `-L 127.0.0.1:5173:127.0.0.1:5173` перед `user@server`.
+
+Если SSH пишет `connect failed: Connection refused`, выполните на сервере `curl -fsS http://127.0.0.1:8080/docs/ -o /dev/null` и убедитесь, что Go API запущен. Для изменяющих запросов в Swagger адрес в браузере должен совпадать с `PUBLIC_ORIGIN`, включая схему, имя хоста и порт.
+
+### Остановка
+
+Завершите Go API и Vite клавишами Ctrl+C в их терминалах, затем остановите PostgreSQL.
 
 ```sh
-pnpm --dir apps/web dev
+docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml down
 ```
 
-После запуска проверьте доступность API, базы данных и Swagger UI:
-
-```sh
-curl -fsS http://127.0.0.1:8080/livez
-curl -fsS http://127.0.0.1:8080/readyz
-curl -fsSL -o /dev/null http://127.0.0.1:8080/docs
-```
-
-Откройте frontend по адресу из вывода Vite (обычно `http://localhost:5173`). Для остановки завершите процессы и выполните `docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml down`. Том базы сохраняется.
+Том локальной базы сохраняется.
 
 ## Развёртывание на сервере
 
