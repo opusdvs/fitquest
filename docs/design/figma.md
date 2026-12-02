@@ -44,3 +44,9 @@
 Токены, основные компоненты и проверочные композиции находятся в одном файле `FitQuest Design System`. Для сборки детализированных макетов используйте локальные экземпляры из `Components` в этом файле. [Переменные и образец светлой темы](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-2) · [Каталог компонентов](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-38) · [Проверочные композиции](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-39)
 
 Токены и компоненты сверены 2 декабря 2026 года. [Токены и правила](design-system.md#сверка-в-figma) · [Применение компонентов](components.md#сверка-библиотеки)
+
+## Детализированные макеты MVP
+
+В файле `FitQuest Design System` собраны 22 базовых фрейма для 11 маршрутов и служебных входов на 390 × 844 и 1440 × 900. К каждому входу из индекса доступны состояния и применимые диалоги. [Индекс экранов](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-27927) · [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=18-268) · [Проверки адаптивности](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=18-269)
+
+Владелец согласовал этот комплект для первой версии FitQuest 2 декабря 2026 года. Маршруты, операции API, переходы и результаты проверок связаны с фреймами в [индексе детализированных макетов](screens.md).
