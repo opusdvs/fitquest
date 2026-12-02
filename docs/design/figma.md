@@ -38,3 +38,9 @@
 Владелец утвердил вариант B 2 декабря 2026 года. В выбранной концепции показаны история, редактор, календарь и вход на мобильном и широком экране. [Утверждённая концепция](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=11-407) · [Сравнение вариантов](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=2-156)
 
 [Проверка адаптивности](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=11-1251) · [Лист состояний](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=12-1593) · [Решения и результаты проверок](visual-style.md)
+
+## Design System MVP
+
+Токены, основные компоненты и проверочные композиции находятся в одном файле `FitQuest Design System`. Для сборки детализированных макетов используйте локальные экземпляры из `Components` в этом файле. [Переменные и образец светлой темы](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-2) · [Каталог компонентов](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-38) · [Проверочные композиции](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-39)
+
+Токены и компоненты сверены 2 декабря 2026 года. [Токены и правила](design-system.md#сверка-в-figma) · [Применение компонентов](components.md#сверка-библиотеки)
