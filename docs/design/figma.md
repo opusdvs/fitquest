@@ -32,3 +32,9 @@
 ## Статус согласования
 
 Владелец согласовал макеты в переписке. [Согласованный набор экранов](https://www.figma.com/design/pdtM1Juj78Mj43b1JFcSpY/FitQuest-Wireframes?node-id=12-2) · [Широкий вариант](https://www.figma.com/design/pdtM1Juj78Mj43b1JFcSpY/FitQuest-Wireframes?node-id=2-3)
+
+## Визуальная концепция UI
+
+Владелец утвердил вариант B 2 декабря 2026 года. В выбранной концепции показаны история, редактор, календарь и вход на мобильном и широком экране. [Утверждённая концепция](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=11-407) · [Сравнение вариантов](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=2-156)
+
+[Проверка адаптивности](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=11-1251) · [Лист состояний](https://www.figma.com/design/26y0y5gHvG1q9yGJ8yM31s?node-id=12-1593) · [Решения и результаты проверок](visual-style.md)
