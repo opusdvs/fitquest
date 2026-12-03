@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { Icon, NavItem } from '../../shared/ui'
 import './ui.css'
 
@@ -14,10 +14,11 @@ type NavigationSection = (typeof sections)[number]['id']
 type AppNavigationProps = {
   links: Record<NavigationSection, string>
   current?: NavigationSection
+  onNavigate?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void
   children: ReactNode
 }
 
-export function AppNavigation({ links, current, children }: AppNavigationProps) {
+export function AppNavigation({ links, current, children, onNavigate }: AppNavigationProps) {
   function renderItems(placement: 'top' | 'bottom') {
     return sections.map(({ id, label, icon }) => (
       <li key={id} data-section={id}>
@@ -27,6 +28,7 @@ export function AppNavigation({ links, current, children }: AppNavigationProps) 
           icon={<Icon name={icon} size="status" />}
           current={id === current}
           placement={placement}
+          onClick={onNavigate ? (event) => onNavigate(event, links[id]) : undefined}
         />
       </li>
     ))

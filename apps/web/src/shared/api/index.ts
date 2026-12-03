@@ -1,0 +1,53 @@
+import { createBrowserApiClient, type components } from '@fitquest/api-client'
+
+export type Profile = components['schemas']['Profile']
+export type Credentials = components['schemas']['LoginInput']
+
+export class ApiError extends Error {
+  readonly code: string
+  readonly fieldErrors: components['schemas']['FieldError'][]
+  readonly retryAfter?: number
+
+  constructor(readonly status: number, error: components['schemas']['Error'] | undefined, retryAfter?: string | null) {
+    super(error?.message ?? 'Не удалось выполнить запрос. Попробуйте ещё раз.')
+    this.name = 'ApiError'
+    this.code = typeof error?.code === 'string' ? error.code : 'unknown'
+    this.fieldErrors = Array.isArray(error?.fieldErrors) ? error.fieldErrors : []
+    if (retryAfter && /^\d+$/.test(retryAfter)) {
+      const seconds = Number(retryAfter)
+      if (Number.isSafeInteger(seconds) && seconds <= 2_147_483) this.retryAfter = seconds
+    }
+  }
+}
+
+const client = createBrowserApiClient()
+
+async function send<T>(request: Promise<{
+  data?: T
+  error?: components['schemas']['Error']
+  response: Response
+}>, status: number): Promise<T> {
+  const { data, error, response } = await request.catch((cause: unknown) => {
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+    throw new ApiError(0, undefined)
+  })
+  if (response.status !== status || (status !== 204 && data == null)) {
+    throw new ApiError(response.status, error, response.headers.get('Retry-After'))
+  }
+  return data as T
+}
+
+function bearer(token: string, signal?: AbortSignal) {
+  return { headers: { Authorization: `Bearer ${token}` }, signal }
+}
+
+export const accountApi = {
+  register: (body: Credentials) => send(client.POST('/auth/register', { body }), 201),
+  login: (body: Credentials) => send(client.POST('/auth/login', { body }), 200),
+  refresh: () => send(client.POST('/auth/refresh'), 200),
+  logout: async () => { await send(client.POST('/auth/logout'), 204) },
+  profile: (token: string, signal?: AbortSignal) =>
+    send(client.GET('/profile', bearer(token, signal)), 200),
+  updateProfile: (timeZone: string, token: string, signal?: AbortSignal) =>
+    send(client.PATCH('/profile', { ...bearer(token, signal), body: { timeZone } }), 200),
+}

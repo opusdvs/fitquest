@@ -12,6 +12,7 @@ typecheck:
 
 test:
 	go -C apps/api test -mod=readonly ./...
+	pnpm --dir apps/web test
 
 build:
 	go -C apps/api build -mod=readonly -o /tmp/fitquest-api ./cmd/fitquest
@@ -32,3 +33,7 @@ test-integration:
 	./scripts/test-integration.sh
 
 test-contract: contract check-api-generated test-integration
+
+.PHONY: test-e2e-accounts
+test-e2e-accounts:
+	./scripts/test-e2e-accounts.sh
