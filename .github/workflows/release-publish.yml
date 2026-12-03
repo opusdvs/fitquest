@@ -1,0 +1,139 @@
+name: Publish Release Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z)
+        required: true
+        type: string
+      expected_sha:
+        description: Full verified commit SHA
+        required: true
+        type: string
+      build_run_id:
+        description: Successful release build run ID
+        required: true
+        type: string
+      artifact_id:
+        description: Verified release build artifact ID
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - name: Require workflow from main
+        run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./scripts/test-release-publish.sh
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GHCR_USER: ${{ github.actor }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+          docker context show
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          ./scripts/publish-release-images.sh "$RELEASE_TAG" "$EXPECTED_SHA" "$BUILD_RUN_ID" "$ARTIFACT_ID" "$RUNNER_TEMP/release-manifest"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-manifest/
+          if-no-files-found: error
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-manifest
+      - name: Pull by digest on a fresh runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+          docker context show
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          manifest="$RUNNER_TEMP/release-manifest/fitquest-$RELEASE_TAG-images.json"
+          jq -e '.images | length == 3' "$manifest"
+          jq -r '.images[] | [.ref, .image_id] | @tsv' "$manifest" > "$RUNNER_TEMP/images.tsv"
+          while IFS=$'\t' read -r ref id; do
+            docker pull --platform linux/amd64 "$ref"
+            docker image inspect "$ref" | jq -e --arg id "$id" --arg ref "$ref" '
+              .[0] | .Id == $id and .Os == "linux" and .Architecture == "amd64"
+                and (.RepoDigests | index($ref) != null)'
+          done < "$RUNNER_TEMP/images.tsv"
+
+  manifest:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-manifest
+      - name: Attach immutable manifest to existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          name="fitquest-$RELEASE_TAG-images.json"
+          manifest="$RUNNER_TEMP/release-manifest/$name"
+          jq -e --arg tag "$RELEASE_TAG" --arg sha "$EXPECTED_SHA" --arg repo "$GH_REPO" '
+            .tag == $tag and .sha == $sha and .repository == $repo
+          ' "$manifest"
+          refs=$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}")
+          sha=$(awk -v ref="refs/tags/$RELEASE_TAG" '
+            $2 == ref { direct = $1 }
+            $2 == ref "^{}" { peeled = $1 }
+            END { print peeled ? peeled : direct }
+          ' <<< "$refs")
+          test "$sha" = "$EXPECTED_SHA"
+          release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets)
+          jq -e '.isDraft == false and .isPrerelease == false' <<< "$release"
+          if jq -e --arg name "$name" 'any(.assets[]; .name == $name)' <<< "$release" >/dev/null; then
+            gh release download "$RELEASE_TAG" --pattern "$name" --dir "$RUNNER_TEMP/existing"
+            cmp "$manifest" "$RUNNER_TEMP/existing/$name"
+          else
+            gh release upload "$RELEASE_TAG" "$manifest"
+          fi

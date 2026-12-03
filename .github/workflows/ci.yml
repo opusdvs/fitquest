@@ -20,6 +20,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: ./scripts/test-release-publish.sh
       - run: make check test-contract
   e2e:
     runs-on: ubuntu-24.04
