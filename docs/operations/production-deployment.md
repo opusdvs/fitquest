@@ -1,0 +1,268 @@
+# Production: ручная выкладка FitQuest
+
+Production-конфигурация находится в `deploy/production/`, проект
+`fitquest-prod`. Это отдельный стек, не обновление Development
+(`fitquest-public-stage`). Целевой сервер и домен ещё не согласованы;
+фактическая выкладка — задача 8.12 после 8.7–8.11.
+См. [системные требования](server-requirements.md).
+
+## Подготовка
+
+На согласованном Linux/amd64 сервере проверьте Docker Context, Docker Engine,
+Compose, наличие `curl`, `jq`, `openssl`, свободные ресурсы, маршруты и сети, DNS, доступность TCP 80/443
+для Caddy и исходящий HTTPS. API и PostgreSQL не публикуют порты.
+Не используйте Development-домен, тома, архивы или секреты.
+На Production не нужны Go, Node.js и сборка образов.
+
+Из корня проверенного checkout эксплуатационной конфигурации:
+
+```sh
+umask 077
+cp -n deploy/production/.env.example deploy/production/.env
+chmod 600 deploy/production/.env
+openssl rand -hex 32
+openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'
+```
+
+На новом окружении запишите в закрытый файл домен без схемы и порта,
+независимые hex-пароль БД и Base64URL-ключ JWT соответственно; не
+выводите секреты в журналы реализации. Проверьте, что edge-подсеть не
+пересекается с маршрутами и сетями Docker, статический адрес Caddy входит
+в неё, но не в динамический диапазон. API доверяет proxy только с этого
+адреса. На существующем окружении сохраняйте секреты и сетевые настройки:
+изменение пароля в файле не меняет пароль уже созданной БД.
+
+Набор образов отделён от секретов: `release-v0.1.0.env` закрепляет три
+GHCR-образа из [манифеста выпуска](release.md#итоговая-приёмка-85)
+и PostgreSQL 18.7-trixie по registry digest. Не используйте теги,
+локальные image ID или сборку вместо registry digest. Не изменяйте
+опубликованный манифест или тег. Сохраняйте отдельный файл каждого
+нового набора, совместимую Compose-конфигурацию и манифест.
+
+## Первый запуск
+
+В одном операторском сеансе задайте абсолютные пути; используйте ту же
+функцию для всех действий ниже. Не передавайте параметры через
+экспортированные переменные, которые могут переопределить файлы
+окружения. Очистите перечисленные переменные в операторском сеансе перед проверкой
+и запуском; при появлении новых переменных обновите список.
+
+```bash
+set -euo pipefail
+root=$(pwd -P)
+settings="$root/deploy/production/.env"
+release="$root/deploy/production/release-v0.1.0.env"
+config="$root/deploy/production/compose.yaml"
+unset FITQUEST_DOMAIN POSTGRES_PASSWORD AUTH_JWT_KEY \
+  FITQUEST_EDGE_SUBNET FITQUEST_EDGE_DYNAMIC_RANGE FITQUEST_CADDY_IP LOG_LEVEL \
+  FITQUEST_API_IMAGE FITQUEST_MIGRATE_IMAGE FITQUEST_CADDY_IMAGE FITQUEST_POSTGRES_IMAGE \
+  FITQUEST_RELEASE_TAG FITQUEST_REVISION COMPOSE_PROJECT_NAME COMPOSE_PROFILES
+compose() {
+  docker compose -p fitquest-prod --env-file "$settings" \
+    --env-file "$release" -f "$config" "$@"
+}
+docker context show
+compose config -q
+compose config --images
+```
+
+Скачайте опубликованный JSON-манифест в закрытый каталог вне Git,
+например через `curl -fL` с адреса release asset, указанного в отчёте 8.5.
+Задайте его абсолютный путь в `manifest` и выполните:
+
+```sh
+./scripts/check-production-release.sh --config-only "$settings" "$release" "$manifest" "$config"
+compose pull
+./scripts/check-production-release.sh "$settings" "$release" "$manifest" "$config"
+```
+
+Перед запуском сверяйте итоговые ссылки по сервисам с манифестом
+выпуска и закреплённым PostgreSQL, а загруженные образы — по OCI
+version, revision, source, платформе и registry digest (см.
+[проверку образов GHCR](release.md#публикация-образов-в-ghcr-85)).
+Не выводите полный `compose config` или полный inspect: они содержат
+секреты. При любой ошибке проверок прекратите выкладку.
+
+```sh
+compose up -d --no-build --pull never --wait --wait-timeout 180
+compose ps -a
+compose logs migrate
+compose run --rm --no-deps --pull never migrate -dir /migrations status
+```
+
+PostgreSQL и API должны быть Healthy, Goose — Exited (0), Caddy —
+Running. Проверьте реальные ссылки контейнеров командой
+`docker inspect --format '{{.Config.Image}}' "$(compose ps -aq api)"`
+(повторите для всех сервисов). Сверьте состояние схемы с выбранным
+выпуском; для v0.1.0 ожидается версия Goose 4.
+
+С внешней машины с системным доверием TLS:
+
+```sh
+domain=fitquest.example.com # замените согласованным доменом
+curl -fsSI "http://$domain/"
+curl -fsS "https://$domain/" >/dev/null
+curl -fsS "https://$domain/livez"
+curl -fsS "https://$domain/readyz"
+```
+
+Проверьте перенаправление HTTP на HTTPS того же домена, сертификат,
+загрузку frontend и JS, готовность API, регистрацию, вход и профиль
+отдельного синтетического пользователя. Не отключайте проверку
+сертификата. При ошибке остановите Caddy и API и диагностируйте
+причину. До приёмки 8.13 ограничивайте внешний доступ согласованным
+операторским контуром по решениям 8.8; не открывайте доступ пользователям.
+
+## Обновление
+
+Процедуру выполняет один оператор в согласованное окно обслуживания.
+До остановки трафика:
+
+1. Сверьте фактически запущенные четыре digest и Git SHA с предыдущим
+   манифестом. Сохраните копии прежних Compose, набора образов и
+   манифеста в закрытом каталоге вне checkout. Убедитесь, что предыдущие
+   образы доступны локально и не будут удалены.
+2. Подготовьте новую конфигурацию и файл образов, проверьте их по
+   манифесту, выполните `config -q`, проверку `--config-only`, `pull` и полную
+   проверку `check-production-release.sh` для нового набора. Любая
+   ошибка до окна означает остановку процедуры, существующий стек
+   продолжает работать. Не изменяйте пароль, JWT, имя проекта и тома.
+   Обновление PostgreSQL требует отдельной проверки совместимости и
+   процедуры; особенно не переключайте major-версию на томе наугад.
+3. Верните переменные `config`, `release` и `manifest` к действующему выпуску.
+
+В окно обслуживания:
+
+```sh
+compose stop caddy
+compose stop api
+```
+
+Создайте предрелизную копию согласно
+[регламенту резервирования](deployment.md#резервное-копирование) и
+[журналу операций аккаунтов](deployment.md#операции-с-аккаунтами)
+для `fitquest-prod`. Вместо определения SHA из тега сохраняйте OCI
+revision фактического образа API и четыре фактических ссылки образов:
+digest не является Git SHA.
+
+```bash
+umask 077
+backup_root="$HOME/fitquest-backups/fitquest-prod"
+mkdir -p "$backup_root"
+chmod 700 "$HOME/fitquest-backups" "$backup_root"
+backup_dir=$(mktemp -d "$backup_root/$(date -u +%Y%m%dT%H%M%SZ).XXXXXXXX")
+compose exec -T postgres pg_dump -U fitquest -d fitquest -Fc > "$backup_dir/fitquest.dump"
+compose exec -T postgres pg_restore -l < "$backup_dir/fitquest.dump" >/dev/null
+(cd "$backup_dir" && sha256sum fitquest.dump > SHA256SUMS && sha256sum -c SHA256SUMS)
+for service in postgres migrate api caddy; do
+  container=$(compose ps -aq "$service")
+  ref=$(docker inspect --format '{{.Config.Image}}' "$container")
+  printf '%s %s\n' "$service" "$ref" >> "$backup_dir/images"
+done
+api_image=$(docker inspect --format '{{.Image}}' "$(compose ps -aq api)")
+docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' \
+  "$api_image" > "$backup_dir/revision"
+cp "$config" "$backup_dir/compose.yaml"
+cp "$release" "$backup_dir/release.env"
+cp "$manifest" "$backup_dir/manifest.json"
+```
+
+Сверьте SHA и ссылки с действующим выпуском, запомните путь копии.
+Не продолжайте при ошибке копирования или проверки.
+
+Установите `config`, `release` и `manifest` на проверенный новый набор. Принудите
+повторное применение прямых миграций, удалив только остановленный
+одноразовый контейнер Goose (не том):
+
+```sh
+compose rm -f migrate
+compose up -d --no-build --pull never --wait --wait-timeout 180 api
+compose ps -a
+compose run --rm --no-deps --pull never migrate -dir /migrations status
+compose exec -T api curl -fsS http://127.0.0.1:8080/readyz
+```
+
+Сверьте Exited (0) Goose, версию схемы, digest, готовность и контрольные
+данные. Лишь после успешной проверки запустите Caddy:
+```sh
+compose up -d --no-deps --no-build --pull never --wait --wait-timeout 180 caddy
+```
+Повторите проверки HTTPS и функциональности. При сбое остановите
+Caddy и API; не открывайте трафик до диагностики.
+
+## Откат
+
+При сбое после начала обновления остановите Caddy и API, сохранив
+PostgreSQL и тома. Зафиксируйте состояние Goose и ошибки без секретов.
+Сравните фактическую схему с проверенной предыдущей версией. При
+совместимости верните `config` и `release`, а также `manifest` на сохранённые файлы,
+с теми же настройками окружения и именем проекта; проверьте все четыре
+закреплённых образа через `check-production-release.sh`. Повторите этап запуска API с повторным Goose и
+проверками, затем Caddy, как при обновлении. Не выполняйте сборку,
+откат миграций или замену PostgreSQL произвольной версией.
+
+При несовместимости схемы держите входящий трафик закрытым.
+Согласуйте восстановление предрелизного архива на новом изолированном
+экземпляре по [регламенту восстановления](deployment.md#восстановление-бд),
+включая журнал операций аккаунтов и отзыв восстановленных сессий.
+Возможна потеря изменений после копии — требуется явное согласие владельца.
+Исходный том сохраняется. При первой неудачной выкладке, когда предыдущего
+выпуска нет, держите сервис закрытым до устранения причины.
+
+Для остановки без удаления данных: `compose down`. Никогда не
+используйте `down --volumes` для штатной выкладки или отката.
+
+## Изолированная приёмка 8.6
+
+Проверка выполняется только на синтетических данных и изолированном
+Compose-проекте с отдельной свободной подсетью и без опубликованных
+портов. HTTPS проверяется явным доверием тестовому CA Caddy.
+Это не ACME-проверка Production.
+
+Поскольку опубликован только v0.1.0, проверяется репетиция неудачной
+выкладки и возврата к сохранённому набору digest без сборки с
+сохранением данных. Межверсионная совместимость будет проверена при
+следующем релизе.
+
+Из корня репозитория:
+
+```sh
+./scripts/check-production-compose.sh
+./scripts/test-production-compose.sh
+```
+
+Первый скрипт проверяет конфигурацию и отказы preflight без запуска
+контейнеров; он включён в CI `checks`. Второй требует локального
+Linux/amd64 Docker Engine, Compose с поддержкой `!reset`, Buildx для
+чтения registry manifest, `curl`, `jq`, `openssl`, `python3`,
+`ip`, `sha256sum` и доступа к публичным реестрам. Он загружает
+проверенные образы, создаёт уникальный тестовый проект, выполняет
+проверки и останавливает его без удаления томов. Приватный каталог
+артефактов и синтетические тома сохраняются; сценарий указывает их
+расположение. При повторном прогоне создаётся новый проект.
+
+### Результаты локальной приёмки (3 декабря 2026)
+
+Docker Engine 29.10.1, Compose 5.8.1, context `default`.
+Первый прогон и повторный прогон после независимого ревью успешны.
+Финальный проект: `fitquest-prod-test-4d03b4923326b4d5`.
+
+| Проверка | Результат |
+| --- | --- |
+| Статическая проверка | 18 некорректных конфигураций отклонены; проверка работает без доступа к Docker daemon. |
+| Источник образов | 4/4 registry digest загружены, три GHCR-образа сверены с манифестом и OCI metadata; PostgreSQL 18.7. |
+| Запуск | Goose завершился с кодом 0, схема 4; PostgreSQL и API Healthy; лимиты логов всех сервисов подтверждены. |
+| HTTPS | HTTP → HTTPS, frontend, JS, SPA fallback, liveness и readiness доступны с проверкой локального CA; регистрация, вход и профиль синтетического пользователя успешны. |
+| Предрелизная копия и сбой | Недоступный digest отклонён до остановки; `pg_dump -Fc`, читаемость архива и SHA256 проверены. Ошибка Goose блокирует API и Caddy. |
+| Откат | Реальная смена ссылки PostgreSQL с OCI index на его Linux/amd64 manifest и обратно; восстановлены четыре сохранённые ссылки без сборки, схема и профиль неизменны. Проверен поэтапный запуск API и Caddy. |
+| Пересоздание | `down` без удаления томов → запуск; новые ID PostgreSQL/API/Caddy, прежние профиль, схема и отпечаток CA. |
+| Изоляция | Оба тестовых проекта остановлены, контейнеров и сетей не осталось, по три именованных тома сохранены. Development продолжает работать; Production не развёрнут. |
+| Регрессии | `make check` успешен (73 frontend-теста, известное предупреждение OpenAPI `info-license`); `bash -n`, `git diff --check` успешны. |
+
+Обе независимые оси AI-ревью (стандарты и требования) не выявили
+P0/P1. Замечания о проверке локального Docker endpoint, поэтапном
+запуске, явном пересоздании контейнеров и документации проверок
+устранены; финальный прогон успешен. Артефакты финальной репетиции
+хранятся вне Git в закрытом каталоге `/tmp/tmp.Co5UeAtzjn` (синтетические
+данные). Проверка между разными версиями приложения пока невозможна:
+опубликован только v0.1.0. CI и PR ещё не выполнены.

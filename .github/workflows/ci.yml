@@ -21,6 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: ./scripts/test-release-publish.sh
+      - run: ./scripts/check-production-compose.sh
       - run: make check test-contract
   e2e:
     runs-on: ubuntu-24.04

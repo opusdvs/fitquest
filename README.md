@@ -85,7 +85,7 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml dow
 
 ## Развёртывание на Development-сервере
 
-`develop.buildbyte.ru` — текущий Development-стенд. Production будет отдельным сервером с независимыми данными и секретами и готовыми Docker-образами из GHCR. Production-конфигурация и выкладка ещё не реализованы. См. [системные требования и схему окружений](docs/operations/server-requirements.md).
+`develop.buildbyte.ru` — текущий Development-стенд. Production будет отдельным сервером с независимыми данными и секретами и готовыми Docker-образами из GHCR. Production использует отдельную конфигурацию с готовыми образами по digest; фактическая выкладка ещё не выполнена. См. [системные требования и схему окружений](docs/operations/server-requirements.md).
 
 Конфигурация `deploy/server/compose.yaml` запускает весь стек FitQuest в Docker: PostgreSQL, миграции Goose, Go API и Caddy со сборкой frontend. Приложение и API доступны по одному HTTPS-origin.
 
@@ -151,6 +151,10 @@ docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml down
 **Важно:** серверная конфигурация публикует порты 80 и 443 и требует настроенного домена для HTTPS. Для локальной разработки используйте конфигурацию из раздела выше.
 
 Подробнее: [инструкция развёртывания](docs/operations/deployment.md).
+
+## Production
+
+Отдельный стек `deploy/production/compose.yaml` использует четыре готовых образа по digest без сборки. См. [ручную выкладку и откат](docs/operations/production-deployment.md). Production-сервер ещё не подготовлен.
 
 ## Проверки
 
