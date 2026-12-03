@@ -85,8 +85,71 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml dow
 
 ## Развёртывание на сервере
 
-Порядок запуска и обновления стека HTTPS описан в [инструкции развёртывания](docs/operations/deployment.md).
+Конфигурация `deploy/server/compose.yaml` запускает весь стек FitQuest в Docker: PostgreSQL, миграции Goose, Go API и Caddy со сборкой frontend. Приложение и API доступны по одному HTTPS-origin.
+
+### Подготовка окружения
+
+Выполняйте команды из корня репозитория. Проверьте Docker Context, настройте DNS домена на сервер и убедитесь, что порты 80 и 443 свободны.
+
+Если файл окружения ещё не создан:
+
+```sh
+if [ ! -f deploy/server/.env ]; then
+  (umask 077; cp deploy/server/.env.example deploy/server/.env)
+fi
+```
+
+Настройте `deploy/server/.env`:
+
+| Переменная | Назначение |
+| --- | --- |
+| `FITQUEST_DOMAIN` | Домен приложения без схемы и порта. |
+| `FITQUEST_REVISION` | Тег образов, полный SHA проверенного коммита. |
+| `POSTGRES_PASSWORD` | Пароль PostgreSQL. |
+| `AUTH_JWT_KEY` | Ключ подписи JWT в формате Base64URL без дополнения. |
+
+Для существующего окружения сохраняйте текущие секреты. Для нового окружения пароль и ключ создаются по [инструкции развёртывания](docs/operations/deployment.md#подготовка).
+
+### Запуск
+
+```sh
+docker context show
+docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml config -q
+docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml up -d --build --wait --wait-timeout 180
+```
+
+Миграции применяются автоматически перед запуском API.
+
+### Проверка состояния
+
+```sh
+docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml ps -a
+```
+
+Ожидаемое состояние: `postgres` и `api` — Healthy, `migrate` — Exited (0), `caddy` — Running. Откройте в браузере `https://<FITQUEST_DOMAIN>/`.
+
+### Обновление
+
+Для обновления серверного стека следуйте [порядку обновления](docs/operations/deployment.md#обновление): подготовьте проверенный коммит, обновите `FITQUEST_REVISION`, соберите образы, сохраните резервную копию базы и пересоздайте контейнеры.
+
+### Просмотр логов
+
+```sh
+docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml logs -f
+```
+
+### Остановка
+
+```sh
+docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml down
+```
+
+Именованные тома PostgreSQL и Caddy сохраняются. Не используйте `down --volumes` для обычной остановки.
+
+**Важно:** серверная конфигурация публикует порты 80 и 443 и требует настроенного домена для HTTPS. Для локальной разработки используйте конфигурацию из раздела выше.
+
+Подробнее: [инструкция развёртывания](docs/operations/deployment.md).
 
 ## Проверки
 
-`make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку воспроизводимости генерации sqlc и API. `make test-contract` проверяет ответы аккаунтов по OpenAPI на изолированной PostgreSQL, которую запускает Docker Compose. После изменения OpenAPI выполните `pnpm generate:api`. Подробности описаны в [инструкции по генерации API](docs/development/api-generation.md).
+`make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку воспроизводимости генерации sqlc и API. `make test-contract` проверяет ответы аккаунтов по OpenAPI на изолированной PostgreSQL, которую запускает Docker Compose. `make test-e2e-accounts` запускает браузерные сценарии аккаунтов на изолированном стеке (см. [требования и команды](docs/development/testing.md)). После изменения OpenAPI выполните `pnpm generate:api`. Подробности описаны в [инструкции по генерации API](docs/development/api-generation.md).
