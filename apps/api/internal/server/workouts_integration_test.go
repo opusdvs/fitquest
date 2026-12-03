@@ -142,6 +142,18 @@ func TestWorkoutLifecycleAndIsolation(t *testing.T) {
 		len(updated.Exercises[0].Sets) != 1 {
 		t.Fatalf("reorder, set removal or preserved snapshot is incorrect: %+v", updated)
 	}
+	stored := getTestWorkout(t, e, token, path)
+	if !reflect.DeepEqual(stored, updated) {
+		t.Fatalf("updated workout did not survive retrieval: %+v", stored)
+	}
+	cardio, err = stored.Exercises[0].Sets[0].AsCardioSet()
+	if err != nil || cardio.DurationSeconds != 12 || cardio.DistanceMeters == nil || *cardio.DistanceMeters != 1000000 {
+		t.Fatalf("maximum distance was not preserved: %+v, %v", cardio, err)
+	}
+	strength, err = stored.Exercises[1].Sets[0].AsStrengthSet()
+	if err != nil || strength.Repetitions != 10000 || strength.WeightGrams != 2000000 {
+		t.Fatalf("maximum strength values were not preserved: %+v, %v", strength, err)
+	}
 
 	replace := workoutForm(workoutTime,
 		existingWorkoutExerciseForm(press.Id, cardioExerciseID, cardioSets),

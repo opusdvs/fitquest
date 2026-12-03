@@ -45,7 +45,12 @@ func TestHealthAndLogging(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &log); err != nil {
 				t.Fatal(err)
 			}
-			if log["request_id"] == "" || log["request_id"] != w.Header().Get("X-Request-ID") || log["route"] != tc.route || log["status"] != float64(tc.status) || log["duration_ms"] == nil {
+			requestID, ok := log["request_id"].(string)
+			if !ok || requestID == "" || requestID != w.Header().Get("X-Request-ID") {
+				t.Fatalf("unexpected request ID: %v", log["request_id"])
+			}
+			if log["method"] != http.MethodGet || log["route"] != tc.route ||
+				log["status"] != float64(tc.status) || log["duration_ms"] == nil {
 				t.Fatalf("unexpected log: %v", log)
 			}
 			if strings.Contains(out.String(), "secret") || strings.Contains(out.String(), "password") || strings.Contains(out.String(), "workout") {
