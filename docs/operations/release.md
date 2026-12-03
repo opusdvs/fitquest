@@ -63,7 +63,7 @@
 ## Кандидат первого выпуска v0.1.0
 
 - Версия: `0.1.0` (первый выпуск MVP, опубликован 3 декабря 2026 года).
-- Целевой стенд: `develop.buildbyte.ru`, Compose-проект `fitquest-public-stage`.
+- Development-стенд для приёмки: `develop.buildbyte.ru`, Compose-проект `fitquest-public-stage`. Production — отдельный ещё не подготовленный сервер; [системные требования](server-requirements.md).
 - Исходный `main`: `0d3b8937b9cf43cd1400b4b17a7aaefddd8c25f8`.
 - Исходный [CI](https://github.com/opusdvs/fitquest/actions/runs/47081800118): оба задания успешны.
 - Исходный стенд: `03e5beabea8bb5a2897a360e45acb23e3850bb85`.

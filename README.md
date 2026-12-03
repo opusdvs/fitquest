@@ -1,6 +1,6 @@
 # FitQuest
 
-API поддерживает регистрацию, вход, выход и профиль с часовым поясом. Веб-приложение пока показывает стартовую страницу.
+FitQuest — адаптивный веб-дневник тренировок. Первый выпуск MVP v0.1.0 опубликован; действующий HTTPS-стенд используется только для разработки и тестирования.
 
 ## Локальный запуск со Swagger
 
@@ -83,7 +83,9 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml dow
 
 Том локальной базы сохраняется.
 
-## Развёртывание на сервере
+## Развёртывание на Development-сервере
+
+`develop.buildbyte.ru` — текущий Development-стенд. Production будет отдельным сервером с независимыми данными и секретами и готовыми Docker-образами из GHCR. Production-конфигурация и выкладка ещё не реализованы. См. [системные требования и схему окружений](docs/operations/server-requirements.md).
 
 Конфигурация `deploy/server/compose.yaml` запускает весь стек FitQuest в Docker: PostgreSQL, миграции Goose, Go API и Caddy со сборкой frontend. Приложение и API доступны по одному HTTPS-origin.
 
