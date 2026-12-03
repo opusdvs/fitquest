@@ -21,6 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: ./scripts/test-release-publish.sh
+      - run: python3 scripts/test-production-host-firewall.py
       - run: ./scripts/check-production-compose.sh
       - run: make check test-contract
   e2e:

@@ -21,15 +21,24 @@ Compose, наличие `curl`, `jq`, `openssl`, свободные ресурс
 
 Из корня проверенного checkout эксплуатационной конфигурации:
 
-```sh
+```bash
+(
+set -euo pipefail
+set +x
 umask 077
-cp -n deploy/production/.env.example deploy/production/.env
+if [[ ! -e deploy/production/.env ]]; then
+  install -m 600 deploy/production/.env.example deploy/production/.env
+fi
 chmod 600 deploy/production/.env
 # Генерация только для нового файла с пустыми секретами:
 if grep -qx 'POSTGRES_PASSWORD=' deploy/production/.env &&
    grep -qx 'AUTH_JWT_KEY=' deploy/production/.env; then
   db_password=$(openssl rand -hex 32)
   jwt_key=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
+  [[ "$db_password" =~ ^[0-9a-f]{64}$ ]]
+  [[ "$jwt_key" =~ ^[A-Za-z0-9_-]{43}$ ]]
+  tmp=$(mktemp deploy/production/.env.XXXXXXXX)
+  trap 'rm -f -- "$tmp"' EXIT
   {
     while IFS= read -r line; do
       case "$line" in
@@ -38,11 +47,11 @@ if grep -qx 'POSTGRES_PASSWORD=' deploy/production/.env &&
         *) printf '%s\n' "$line" ;;
       esac
     done < deploy/production/.env
-  } > deploy/production/.env.new
-  chmod 600 deploy/production/.env.new
-  mv deploy/production/.env.new deploy/production/.env
-  unset db_password jwt_key
+  } > "$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" deploy/production/.env
 fi
+)
 ```
 
 На новом окружении задайте в закрытом файле домен без схемы и порта.
