@@ -22,8 +22,8 @@ describe('account runtime', () => {
     let pending: PendingSessionOperation | null = null
     const coordination: SessionCoordination = {
       run: (operation) => operation(),
-      readPending: () => pending,
-      writePending: (value) => { pending = value },
+      readPending: async () => pending,
+      writePending: async (value) => { pending = value },
       notifyChange: () => {},
       subscribe: () => () => {},
     }
@@ -74,8 +74,8 @@ describe('account runtime', () => {
     }
     const coordination: SessionCoordination = {
       run: (operation) => operation(),
-      readPending: () => null,
-      writePending: () => {},
+      readPending: async () => null,
+      writePending: async () => {},
       notifyChange: () => {},
       subscribe: () => () => {},
     }

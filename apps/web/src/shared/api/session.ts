@@ -84,7 +84,6 @@ class PendingOperation extends Error {
 const reenterMessage = 'Не удалось восстановить сессию. Войдите снова.'
 const retryLogoutMessage = 'Не удалось подтвердить выход. Повторите выход.'
 const profileErrorMessage = 'Не удалось загрузить профиль.'
-const loginProfileTimeoutMs = 10_000
 
 export function createSessionController(
   transport: SessionTransport,
@@ -148,23 +147,28 @@ export function createSessionController(
 
     const task = coordination.run(async () => {
       requireCurrent(generation)
-      const pending = coordination.readPending()
+      const pending = await coordination.readPending()
+      requireCurrent(generation)
       if (pending) throw new PendingOperation(pending)
 
-      coordination.writePending('refresh')
+      await coordination.writePending('refresh')
+      if (generation !== snapshot.generation) {
+        await coordination.writePending(null)
+        requireCurrent(generation)
+      }
       let next: AccessToken
       try {
         next = decodeToken((await transport.refresh()).accessToken)
       } catch (error) {
         if (isSessionRequired(error)) {
-          coordination.writePending(null)
+          await coordination.writePending(null)
           if (previous) coordination.notifyChange()
         } else {
           coordination.notifyChange()
         }
         throw error
       }
-      coordination.writePending(null)
+      await coordination.writePending(null)
       requireCurrent(generation)
 
       if (previous && (
@@ -249,7 +253,8 @@ export function createSessionController(
 
     const task = coordination.run(async () => {
       requireCurrent(generation)
-      const pending = coordination.readPending()
+      const pending = await coordination.readPending()
+      requireCurrent(generation)
       if (pending) throw new PendingOperation(pending)
     }).catch((error: unknown) => {
       applyRefreshFailure(error, generation, false)
@@ -307,47 +312,22 @@ export function createSessionController(
     return startTask
   }
 
-  // The first profile read runs within the login lock; a retry after a
-  // successful refresh uses the same generation and account checks.
-  async function readLoginProfile(current: AccessToken, generation: number) {
-    let retry = false
-    const version = profileVersion
-    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(loginProfileTimeoutMs)])
-    const task = transport.profile(current.value, signal).then(verified => {
-      if (generation !== snapshot.generation || version !== profileVersion) return
-      if (verified.id !== current.accountId) {
-        reset('anonymous', reenterMessage)
-        return
-      }
-      publish('authenticated', verified)
-    }).catch(error => {
-      if (generation !== snapshot.generation || version !== profileVersion) return
-      if (isSessionRequired(error)) retry = true
-      else publish('profile-error', undefined, profileErrorMessage)
-    })
-    checkTask = task
-    await task
-    if (checkTask === task) checkTask = undefined
-    return retry
-  }
-
   async function login(credentials: SessionCredentials) {
     let generation: number | undefined
-    let retryProfile = false
     try {
       await coordination.run(async () => {
         if (disposed || logoutTask) throw new DOMException('Вход отменён.', 'AbortError')
-        if (coordination.readPending() === 'logout') {
+        if (await coordination.readPending() === 'logout') {
           throw new PendingOperation('logout')
         }
+        if (disposed || logoutTask) throw new DOMException('Вход отменён.', 'AbortError')
         const next = decodeToken((await transport.login(credentials)).accessToken)
-        coordination.writePending(null)
+        await coordination.writePending(null)
         if (disposed || logoutTask) return
         reset('checking')
         generation = snapshot.generation
         access = next
         coordination.notifyChange()
-        retryProfile = await readLoginProfile(next, generation)
       })
     } catch (error) {
       if (error instanceof CoordinationUnavailable || error instanceof PendingOperation) {
@@ -355,17 +335,7 @@ export function createSessionController(
       }
       throw error
     }
-    // A 401 may need a refresh, which must acquire the lock separately.
-    if (retryProfile && generation === snapshot.generation && generation !== undefined && access) {
-      try {
-        await refresh(generation, access)
-      } catch {
-        return // refresh handles the session failure.
-      }
-      if (generation === snapshot.generation && access && await readLoginProfile(access, generation)) {
-        if (generation === snapshot.generation) reset('anonymous', reenterMessage)
-      }
-    }
+    if (generation === snapshot.generation) await recheck()
   }
 
   function logout() {
@@ -376,11 +346,13 @@ export function createSessionController(
     const { generation } = snapshot
     const task = coordination.run(async () => {
       requireCurrent(generation)
-      if (retry && coordination.readPending() !== 'logout') return
-      coordination.writePending('logout')
+      if (retry && await coordination.readPending() !== 'logout') return
+      requireCurrent(generation)
+      await coordination.writePending('logout')
+      requireCurrent(generation)
       coordination.notifyChange()
       await transport.logout()
-      coordination.writePending(null)
+      await coordination.writePending(null)
       coordination.notifyChange()
     }).then(() => {
       if (generation === snapshot.generation) publish('anonymous')
