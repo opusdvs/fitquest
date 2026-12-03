@@ -1,0 +1,5 @@
+{
+  "firewall-backend": "iptables",
+  "iptables": true,
+  "ip6tables": true
+}

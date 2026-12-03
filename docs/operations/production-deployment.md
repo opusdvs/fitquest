@@ -4,7 +4,11 @@ Production-конфигурация находится в `deploy/production/`, 
 `fitquest-prod`. Это отдельный стек, не обновление Development
 (`fitquest-public-stage`). Целевой сервер `prod-fitquest` и домен `prod.fitquest.buildbyte.ru` согласованы;
 [аудит 8.7](production-server-audit.md) подтвердил минимальный профиль.
-Подготовка сервера предстоит; фактическая выкладка — задача 8.12 после 8.8–8.11.
+[Подготовка сервера 8.8](production-server-setup.md) завершена; фактическая выкладка — задача 8.12 после 8.9–8.11.
+Использовать проверенный checkout в `~/fitquest-production/checkout`,
+манифест в `~/fitquest-production/state` и sudo для Docker-команд.
+Не перегенерировать существующие секреты; HTTPS до 8.13 разрешён
+только с Development, HTTP публичен для ACME HTTP-01/redirect.
 См. [системные требования](server-requirements.md).
 
 ## Подготовка
@@ -17,17 +21,41 @@ Compose, наличие `curl`, `jq`, `openssl`, свободные ресурс
 
 Из корня проверенного checkout эксплуатационной конфигурации:
 
-```sh
+```bash
+(
+set -euo pipefail
+set +x
 umask 077
-cp -n deploy/production/.env.example deploy/production/.env
+if [[ ! -e deploy/production/.env ]]; then
+  install -m 600 deploy/production/.env.example deploy/production/.env
+fi
 chmod 600 deploy/production/.env
-openssl rand -hex 32
-openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'
+# Генерация только для нового файла с пустыми секретами:
+if grep -qx 'POSTGRES_PASSWORD=' deploy/production/.env &&
+   grep -qx 'AUTH_JWT_KEY=' deploy/production/.env; then
+  db_password=$(openssl rand -hex 32)
+  jwt_key=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
+  [[ "$db_password" =~ ^[0-9a-f]{64}$ ]]
+  [[ "$jwt_key" =~ ^[A-Za-z0-9_-]{43}$ ]]
+  tmp=$(mktemp deploy/production/.env.XXXXXXXX)
+  trap 'rm -f -- "$tmp"' EXIT
+  {
+    while IFS= read -r line; do
+      case "$line" in
+        POSTGRES_PASSWORD=) printf 'POSTGRES_PASSWORD=%s\n' "$db_password" ;;
+        AUTH_JWT_KEY=) printf 'AUTH_JWT_KEY=%s\n' "$jwt_key" ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done < deploy/production/.env
+  } > "$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" deploy/production/.env
+fi
+)
 ```
 
-На новом окружении запишите в закрытый файл домен без схемы и порта,
-независимые hex-пароль БД и Base64URL-ключ JWT соответственно; не
-выводите секреты в журналы реализации. Проверьте, что edge-подсеть не
+На новом окружении задайте в закрытом файле домен без схемы и порта.
+Не выводите созданные секреты в журналы реализации и не включайте xtrace. Проверьте, что edge-подсеть не
 пересекается с маршрутами и сетями Docker, статический адрес Caddy входит
 в неё, но не в динамический диапазон. API доверяет proxy только с этого
 адреса. На существующем окружении сохраняйте секреты и сетевые настройки:
@@ -59,10 +87,10 @@ unset FITQUEST_DOMAIN POSTGRES_PASSWORD AUTH_JWT_KEY \
   FITQUEST_API_IMAGE FITQUEST_MIGRATE_IMAGE FITQUEST_CADDY_IMAGE FITQUEST_POSTGRES_IMAGE \
   FITQUEST_RELEASE_TAG FITQUEST_REVISION COMPOSE_PROJECT_NAME COMPOSE_PROFILES
 compose() {
-  docker compose -p fitquest-prod --env-file "$settings" \
+  sudo docker compose -p fitquest-prod --env-file "$settings" \
     --env-file "$release" -f "$config" "$@"
 }
-docker context show
+sudo docker context show
 compose config -q
 compose config --images
 ```
@@ -72,9 +100,9 @@ compose config --images
 Задайте его абсолютный путь в `manifest` и выполните:
 
 ```sh
-./scripts/check-production-release.sh --config-only "$settings" "$release" "$manifest" "$config"
+sudo ./scripts/check-production-release.sh --config-only "$settings" "$release" "$manifest" "$config"
 compose pull
-./scripts/check-production-release.sh "$settings" "$release" "$manifest" "$config"
+sudo ./scripts/check-production-release.sh "$settings" "$release" "$manifest" "$config"
 ```
 
 Перед запуском сверяйте итоговые ссылки по сервисам с манифестом
@@ -93,7 +121,7 @@ compose run --rm --no-deps --pull never migrate -dir /migrations status
 
 PostgreSQL и API должны быть Healthy, Goose — Exited (0), Caddy —
 Running. Проверьте реальные ссылки контейнеров командой
-`docker inspect --format '{{.Config.Image}}' "$(compose ps -aq api)"`
+`sudo docker inspect --format '{{.Config.Image}}' "$(compose ps -aq api)"`
 (повторите для всех сервисов). Сверьте состояние схемы с выбранным
 выпуском; для v0.1.0 ожидается версия Goose 4.
 
@@ -157,11 +185,11 @@ compose exec -T postgres pg_restore -l < "$backup_dir/fitquest.dump" >/dev/null
 (cd "$backup_dir" && sha256sum fitquest.dump > SHA256SUMS && sha256sum -c SHA256SUMS)
 for service in postgres migrate api caddy; do
   container=$(compose ps -aq "$service")
-  ref=$(docker inspect --format '{{.Config.Image}}' "$container")
+  ref=$(sudo docker inspect --format '{{.Config.Image}}' "$container")
   printf '%s %s\n' "$service" "$ref" >> "$backup_dir/images"
 done
-api_image=$(docker inspect --format '{{.Image}}' "$(compose ps -aq api)")
-docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' \
+api_image=$(sudo docker inspect --format '{{.Image}}' "$(compose ps -aq api)")
+sudo docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' \
   "$api_image" > "$backup_dir/revision"
 cp "$config" "$backup_dir/compose.yaml"
 cp "$release" "$backup_dir/release.env"
