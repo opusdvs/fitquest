@@ -1,0 +1,152 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { ExerciseApi } from '../../entities/exercise'
+import type { WorkoutApi } from '../../entities/workout'
+import { ApiError, type Exercise, type Workout } from '../../shared/api'
+import { WorkoutEditor } from '.'
+
+const exercise: Exercise = { id: 's', name: 'Жим гантелей', categoryId: 'cat', scope: 'preset', type: 'strength' }
+const cardio: Exercise = { ...exercise, id: 'c', name: 'Бег', type: 'cardio' }
+const workout: Workout = { id: 'w', startedAt: '2026-10-25T00:30:22.123456Z', exercises: [{ id: 'old', exerciseId: exercise.id, name: exercise.name, type: 'strength', sets: [{ type: 'strength', repetitions: 8, weightGrams: 10000 }] }] }
+
+beforeAll(() => {
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    HTMLDialogElement.prototype.close = function () { this.open = false }
+  }
+})
+afterEach(cleanup)
+
+function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}) {
+  const api: WorkoutApi = {
+    listWorkouts: vi.fn(async () => ({ items: [] })),
+    getWorkout: vi.fn(async () => workout),
+    createWorkout: vi.fn(async () => workout),
+    replaceWorkout: vi.fn(async () => workout),
+    deleteWorkout: vi.fn(async () => undefined),
+    ...overrides,
+  }
+  const exerciseApi: ExerciseApi = {
+    listCategories: vi.fn(async () => [{ id: 'cat', code: 'cat', name: 'Общие' }]),
+    listExercises: vi.fn(async () => [exercise, cardio]),
+    createExercise: vi.fn(async body => ({ ...body, id: 'personal', scope: 'personal' })),
+  }
+  const saved = vi.fn()
+  const router = createMemoryRouter([
+    { path: '/workouts', element: <h1>История</h1> },
+    { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} onSaved={value => { saved(value); void router.navigate('/workouts') }} onCancel={() => void router.navigate('/workouts')} /> },
+  ], { initialEntries: ['/workouts', '/editor'] })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+  return { api, exerciseApi, saved, router }
+}
+async function add(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить упражнение' }))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.click(await within(dialog).findByRole('button', { name: new RegExp(name) }))
+}
+function field(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+
+describe('workout editor', () => {
+  it('creates mixed workout, validates precision, preserves optional distance and navigates after save', async () => {
+    const { api, saved } = setup()
+    field('Дата', '2026-12-02')
+    field('Время', '08:30')
+    await add(exercise.name)
+    field('Повторения', '8')
+    field('Вес', '22,5001')
+    await add(cardio.name)
+    field('Минуты', '10')
+    field('Секунды', '20')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(api.createWorkout).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Вес').getAttribute('aria-invalid')).toBe('true')
+    field('Вес', '22,501')
+    field('Дистанция', '0')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+    expect(api.createWorkout).toHaveBeenCalledWith({ startedAt: '2026-12-02T06:30:00Z', exercises: [
+      { exerciseId: exercise.id, sets: [{ type: 'strength', repetitions: 8, weightGrams: 22501 }] },
+      { exerciseId: cardio.id, sets: [{ type: 'cardio', durationSeconds: 620, distanceMeters: 0 }] },
+    ] })
+    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
+  })
+
+  it('preserves exact instant and historical id on unchanged time', async () => {
+    const { api, saved } = setup(workout)
+    field('Повторения', '12')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+    expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, { startedAt: workout.startedAt, exercises: [{ id: 'old', exerciseId: exercise.id, sets: [{ type: 'strength', repetitions: 12, weightGrams: 10000 }] }] })
+  })
+
+  it('allows explicit alternate offset after editing fold and rejects gap', async () => {
+    const { api } = setup(workout)
+    field('Дата', '2026-03-29')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(api.replaceWorkout).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Время').getAttribute('aria-invalid')).toBe('true')
+    field('Дата', '2026-10-25')
+    expect(screen.getByLabelText('Смещение UTC')).toBeTruthy()
+    field('Смещение UTC', '+02:00')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, expect.objectContaining({ startedAt: '2026-10-25T01:30:00Z' })))
+  })
+
+  it('preserves draft on unknown result and confirms browser back', async () => {
+    const { api, router } = setup(workout, { replaceWorkout: vi.fn(async () => { throw new ApiError(0, undefined) }) })
+    field('Повторения', '10')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(await screen.findByRole('link', { name: /Проверить тренировку/ })).toBeTruthy()
+    expect(api.replaceWorkout).toHaveBeenCalledTimes(1)
+    expect((screen.getByLabelText('Повторения') as HTMLInputElement).value).toBe('10')
+    void router.navigate(-1)
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Продолжить редактирование' }))
+    expect((screen.getByLabelText('Повторения') as HTMLInputElement).value).toBe('10')
+    void router.navigate(-1)
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Выйти без сохранения' }))
+    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
+  })
+  it('treats gateway errors as unknown and focuses the check action notice', async () => {
+    const { api } = setup(workout, { replaceWorkout: vi.fn(async () => { throw new ApiError(502, undefined) }) })
+    field('Повторения', '9')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    const check = await screen.findByRole('link', { name: /Проверить тренировку/ })
+    expect(check.getAttribute('target')).toBe('_blank')
+    expect(check.getAttribute('href')).toBe('/workouts/w')
+    expect(api.replaceWorkout).toHaveBeenCalledTimes(1)
+    expect((screen.getByLabelText('Повторения') as HTMLInputElement).value).toBe('9')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')))
+  })
+
+  it('blocks navigation while saving and navigates normally after successful response', async () => {
+    let resolveSave: (value: Workout) => void = () => undefined
+    const response = new Promise<Workout>(resolve => { resolveSave = resolve })
+    const { router, saved } = setup(workout, { replaceWorkout: vi.fn(() => response) })
+    field('Повторения', '9')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    void router.navigate(-1)
+    const dialog = await screen.findByRole('dialog', { name: 'Сохранение ещё не завершено' })
+    expect((within(dialog).getByRole('button', { name: 'Выйти без сохранения' }) as HTMLButtonElement).disabled).toBe(true)
+    resolveSave(workout)
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('preserves precise original instant when re-entering the same wall-clock time', async () => {
+    const { api } = setup(workout)
+    field('Дата', '2026-10-24')
+    field('Дата', '2026-10-25')
+    expect((screen.getByLabelText('Смещение UTC') as HTMLSelectElement).value).toBe('+03:00')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, expect.objectContaining({ startedAt: workout.startedAt })))
+  })
+
+})

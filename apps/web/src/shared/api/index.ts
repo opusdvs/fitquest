@@ -6,6 +6,14 @@ export type ExerciseCategory = components['schemas']['ExerciseCategory']
 export type Exercise = components['schemas']['Exercise']
 export type CreateExerciseInput = components['schemas']['CreateExerciseInput']
 
+export type Workout = components['schemas']['Workout']
+export type WorkoutExercise = components['schemas']['WorkoutExercise']
+export type WorkoutSet = components['schemas']['WorkoutSet']
+export type WorkoutSummary = components['schemas']['WorkoutSummary']
+export type WorkoutHistory = components['schemas']['WorkoutHistory']
+export type CreateWorkoutInput = components['schemas']['CreateWorkoutInput']
+export type ReplaceWorkoutInput = components['schemas']['ReplaceWorkoutInput']
+
 export class ApiError extends Error {
   readonly code: string
   readonly fieldErrors: components['schemas']['FieldError'][]
@@ -65,4 +73,27 @@ export const exerciseApi = {
     }), 200),
   createExercise: (body: CreateExerciseInput, token: string, signal?: AbortSignal) =>
     send(client.POST('/exercises', { ...bearer(token, signal), body }), 201),
+}
+
+export const workoutApi = {
+  listWorkouts: (cursor: string | undefined, token: string, signal?: AbortSignal) =>
+    send(client.GET('/workouts', {
+      ...bearer(token, signal),
+      params: { query: cursor === undefined ? {} : { cursor } },
+    }), 200),
+  getWorkout: (workoutId: string, token: string, signal?: AbortSignal) =>
+    send(client.GET('/workouts/{workoutId}', {
+      ...bearer(token, signal), params: { path: { workoutId } },
+    }), 200),
+  createWorkout: (body: CreateWorkoutInput, token: string, signal?: AbortSignal) =>
+    send(client.POST('/workouts', { ...bearer(token, signal), body }), 201),
+  replaceWorkout: (workoutId: string, body: ReplaceWorkoutInput, token: string, signal?: AbortSignal) =>
+    send(client.PATCH('/workouts/{workoutId}', {
+      ...bearer(token, signal), params: { path: { workoutId } }, body,
+    }), 200),
+  deleteWorkout: async (workoutId: string, token: string, signal?: AbortSignal) => {
+    await send(client.DELETE('/workouts/{workoutId}', {
+      ...bearer(token, signal), params: { path: { workoutId } },
+    }), 204)
+  },
 }

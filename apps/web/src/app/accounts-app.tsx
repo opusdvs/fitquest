@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { profileQueryKey } from '../entities/profile'
 import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
 import { ExercisesPage } from '../pages/exercises'
-import { accountApi, exerciseApi } from '../shared/api'
+import { WorkoutHistoryPage, WorkoutDetailsPage, NewWorkoutPage, EditWorkoutPage } from '../pages/workouts'
+import { historyViewQueryKey, type WorkoutApi } from '../entities/workout'
+import type { ExerciseApi } from '../entities/exercise'
+import { accountApi, exerciseApi, workoutApi } from '../shared/api'
 import { createSessionController, type SessionTransport } from '../shared/api/session'
 import { createBrowserCoordination } from '../shared/api/session-coordination'
 import { Button, ContentState } from '../shared/ui'
@@ -23,8 +26,12 @@ export function createAccountsRuntime(
   transport: SessionTransport = accountApi,
   coordination = createBrowserCoordination(),
 ) {
-  const createQueryClient = () =>
-    new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const createQueryClient = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // History position only lives in this session's cache.
+    client.setQueryDefaults(historyViewQueryKey, { gcTime: Infinity })
+    return client
+  }
   let queryClient = createQueryClient()
   const session = createSessionController(transport, coordination, () => {
     void queryClient.cancelQueries()
@@ -37,12 +44,44 @@ export function createAccountsRuntime(
     if (state === 'authenticated' && profile) queryClient.setQueryData(profileQueryKey, profile)
   })
 
-  return { session, getQueryClient: () => queryClient }
+  const exercises: ExerciseApi = {
+    listCategories: (signal) => session.authorized((token, requestSignal) =>
+      exerciseApi.listCategories(token, requestSignal), signal),
+    listExercises: (categoryId, signal) => session.authorized((token, requestSignal) =>
+      exerciseApi.listExercises(categoryId, token, requestSignal), signal),
+    createExercise: (body) => session.authorized((token, signal) =>
+      exerciseApi.createExercise(body, token, signal)),
+  }
+  const workouts: WorkoutApi = {
+    listWorkouts: (cursor, signal) => session.authorized((token, requestSignal) =>
+      workoutApi.listWorkouts(cursor, token, requestSignal), signal),
+    getWorkout: (id, signal) => session.authorized((token, requestSignal) =>
+      workoutApi.getWorkout(id, token, requestSignal), signal),
+    createWorkout: (body) => session.authorized((token, signal) =>
+      workoutApi.createWorkout(body, token, signal)),
+    replaceWorkout: (id, body) => session.authorized((token, signal) =>
+      workoutApi.replaceWorkout(id, body, token, signal)),
+    deleteWorkout: (id) => session.authorized((token, signal) =>
+      workoutApi.deleteWorkout(id, token, signal)),
+  }
+
+  return { session, exercises, workouts, getQueryClient: () => queryClient }
 }
 
 type Runtime = ReturnType<typeof createAccountsRuntime>
 
+const routers = new WeakMap<Runtime, ReturnType<typeof createBrowserRouter>>()
+
 export function AccountsApp({ runtime }: { runtime: Runtime }) {
+  let router = routers.get(runtime)
+  if (!router) {
+    router = createBrowserRouter([{ path: '*', element: <SessionRoot runtime={runtime} /> }])
+    routers.set(runtime, router)
+  }
+  return <RouterProvider router={router} />
+}
+
+function SessionRoot({ runtime }: { runtime: Runtime }) {
   const { session } = runtime
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
 
@@ -62,11 +101,9 @@ export function AccountsApp({ runtime }: { runtime: Runtime }) {
   }, [session])
 
   return (
-    <BrowserRouter>
-      <QueryClientProvider key={snapshot.generation} client={runtime.getQueryClient()}>
-        <AccountRoutes runtime={runtime} snapshot={snapshot} />
-      </QueryClientProvider>
-    </BrowserRouter>
+    <QueryClientProvider key={snapshot.generation} client={runtime.getQueryClient()}>
+      <AccountRoutes runtime={runtime} snapshot={snapshot} />
+    </QueryClientProvider>
   )
 }
 
@@ -142,7 +179,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
   }
 
   if (state === 'authenticated' && profile) {
-    const current = Object.entries(navigation).find(([, target]) => location.pathname === target)?.[0]
+    const current = location.pathname.startsWith('/workouts/') ? 'history' : Object.entries(navigation).find(([, target]) => location.pathname === target)?.[0]
     const section = current as keyof typeof navigation | undefined
     return (
       <>
@@ -171,17 +208,11 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
                   />
                 }
               />
-              <Route path="/exercises" element={
-                <ExercisesPage api={{
-                  listCategories: (signal) => session.authorized((token, requestSignal) =>
-                    exerciseApi.listCategories(token, requestSignal), signal),
-                  listExercises: (categoryId, signal) => session.authorized((token, requestSignal) =>
-                    exerciseApi.listExercises(categoryId, token, requestSignal), signal),
-                  createExercise: (body) => session.authorized((token, signal) =>
-                    exerciseApi.createExercise(body, token, signal)),
-                }} />
-              } />
-              <Route path="/workouts" element={<><h1>История тренировок</h1><p>Журнал тренировок готовится к запуску.</p><Link to="/profile">В профиль</Link></>} />
+              <Route path="/exercises" element={<ExercisesPage api={runtime.exercises} />} />
+              <Route path="/workouts" element={<WorkoutHistoryPage api={runtime.workouts} timeZone={profile.timeZone} />} />
+              <Route path="/workouts/new" element={<NewWorkoutPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
+              <Route path="/workouts/:workoutId" element={<WorkoutDetailsPage api={runtime.workouts} timeZone={profile.timeZone} />} />
+              <Route path="/workouts/:workoutId/edit" element={<EditWorkoutPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
               <Route path="*" element={<><h1>Страница не найдена</h1><Link to="/workouts">В историю</Link></>} />
             </Routes>
           </main>

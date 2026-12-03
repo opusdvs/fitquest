@@ -1,0 +1,26 @@
+.workout-picker__list {
+  list-style: none;
+  display: grid;
+  gap: var(--fq-space-inline-tight);
+  padding: 0;
+  margin: 0;
+}
+.workout-picker .fq-dialog {
+  inline-size: min(var(--fq-size-content-intermediate), calc(100% - 2 * var(--fq-space-page-default)));
+}
+@media (width < 1024px) {
+  .workout-picker .fq-dialog {
+    inline-size: min(var(--fq-size-content-intermediate), calc(100% - 2 * var(--fq-space-page-default)));
+    max-block-size: calc(100dvb - var(--fq-size-navigation-header) - 2 * var(--fq-space-stack-standard));
+    margin: calc(var(--fq-size-navigation-header) + var(--fq-space-stack-standard)) auto auto;
+  }
+  .workout-picker .fq-dialog::backdrop {
+    background: linear-gradient(to bottom, transparent var(--fq-size-navigation-header), var(--fq-color-bg-page) var(--fq-size-navigation-header));
+    opacity: 1;
+  }
+}
+@media (width < 360px) {
+  .workout-picker .fq-dialog {
+    inline-size: calc(100% - 2 * var(--fq-space-page-compact));
+  }
+}
