@@ -121,8 +121,83 @@ describe('session controller', () => {
     expect(transport.refresh).toHaveBeenCalledTimes(1)
 
     await second.login({ email: secondProfile.email, password: 'synthetic-password' })
+    await vi.waitFor(() => expect(first.getSnapshot().state).toBe('authenticated'))
     expect(group.pending()).toBeNull()
     expect(second.getSnapshot().state).toBe('authenticated')
+  })
+
+  it('holds the session lock through the initial login profile read before a peer refresh', async () => {
+    const group = createCoordinationGroup()
+    const transport = createTransport()
+    const first = createSessionController(transport, group.create())
+    const second = createSessionController(transport, group.create())
+    await Promise.all([first.start(), second.start()])
+    transport.refresh.mockClear()
+    const reply = deferred<typeof firstProfile>()
+    transport.profile.mockImplementationOnce(() => reply.promise)
+
+    const signingIn = first.login({ email: firstProfile.email, password: 'synthetic-password' })
+    await vi.waitFor(() => expect(transport.profile).toHaveBeenCalledTimes(3))
+    expect(transport.refresh).not.toHaveBeenCalled()
+    expect(first.getSnapshot().state).toBe('checking')
+    reply.resolve(firstProfile)
+    await signingIn
+    await vi.waitFor(() => expect(second.getSnapshot().state).toBe('authenticated'))
+    expect(first.getSnapshot().profile).toEqual(firstProfile)
+    expect(transport.refresh).toHaveBeenCalledTimes(1)
+    first.dispose()
+    second.dispose()
+  })
+
+  it('releases the login lock before refreshing a rejected initial profile read', async () => {
+    const transport = createTransport()
+    transport.profile.mockRejectedValueOnce(denied)
+    const controller = createSessionController(transport, createCoordinationGroup().create())
+    await controller.login({ email: firstProfile.email, password: 'synthetic-password' })
+    expect(transport.refresh).toHaveBeenCalledTimes(1)
+    expect(controller.getSnapshot().profile).toEqual(firstProfile)
+    controller.dispose()
+  })
+
+  it('does not refresh twice when the initial login profile keeps returning 401', async () => {
+    const transport = createTransport()
+    transport.profile.mockRejectedValue(denied)
+    const controller = createSessionController(transport, createCoordinationGroup().create())
+    await controller.login({ email: firstProfile.email, password: 'synthetic-password' })
+    expect(transport.refresh).toHaveBeenCalledTimes(1)
+    expect(transport.profile).toHaveBeenCalledTimes(2)
+    expect(controller.getSnapshot().state).toBe('anonymous')
+    controller.dispose()
+  })
+
+  it('releases the login lock after a timed-out profile read and allows peer restore', async () => {
+    const group = createCoordinationGroup()
+    const transport = createTransport()
+    const first = createSessionController(transport, group.create())
+    const second = createSessionController(transport, group.create())
+    await Promise.all([first.start(), second.start()])
+    transport.refresh.mockClear()
+    const timeout = new AbortController()
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal)
+    transport.profile.mockImplementationOnce((_token, signal) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    }))
+    try {
+      const signingIn = first.login({ email: firstProfile.email, password: 'synthetic-password' })
+      await vi.waitFor(() => expect(transport.profile).toHaveBeenCalledTimes(3))
+      expect(transport.refresh).not.toHaveBeenCalled()
+      timeout.abort(new DOMException('Timeout', 'TimeoutError'))
+      await signingIn
+      expect(first.getSnapshot().state).toBe('profile-error')
+      await vi.waitFor(() => expect(second.getSnapshot().state).toBe('authenticated'))
+      expect(transport.refresh).toHaveBeenCalledTimes(1)
+      await first.retryProfile()
+      expect(first.getSnapshot().state).toBe('authenticated')
+    } finally {
+      timeoutSpy.mockRestore()
+      first.dispose()
+      second.dispose()
+    }
   })
 
   it('keeps logout pending after reload and lets a tab retry without restoring private data', async () => {
