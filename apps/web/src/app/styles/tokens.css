@@ -1,0 +1,128 @@
+/* Режим Light. Имена ролей соответствуют docs/design/design-system.md. */
+:root {
+  --fq-color-bg-page: #f8f7f2;
+  --fq-color-bg-surface: #ffffff;
+  --fq-color-text-primary: #17212e;
+  --fq-color-text-secondary: #526173;
+  --fq-color-text-disabled: #526173;
+  --fq-color-border-control: #778397;
+  --fq-color-border-surface: #e1ded1;
+  --fq-color-focus-ring: #0f766e;
+  --fq-color-action-primary-bg-default: #0f766e;
+  --fq-color-action-primary-bg-hover: #115e59;
+  --fq-color-action-primary-bg-active: #134e4a;
+  --fq-color-action-primary-text: #ffffff;
+  --fq-color-action-secondary-bg-default: #ffffff;
+  --fq-color-action-secondary-bg-hover: #e5f5ef;
+  --fq-color-action-secondary-bg-active: #ddeee8;
+  --fq-color-action-secondary-text: #0f766e;
+  --fq-color-action-secondary-border: #0f766e;
+  --fq-color-action-destructive-bg-default: #b42318;
+  --fq-color-action-destructive-bg-hover: #912018;
+  --fq-color-action-destructive-bg-active: #751a14;
+  --fq-color-action-destructive-text: #ffffff;
+  --fq-color-action-disabled-bg: #e5e8e8;
+  --fq-color-action-loading-bg: #e5e8e8;
+  --fq-color-action-loading-text: #526173;
+  --fq-color-status-error-text: #b42318;
+  --fq-color-status-error-border: #b42318;
+  --fq-color-status-error-bg: #fff6f4;
+  --fq-color-status-success-text: #166534;
+  --fq-color-status-success-bg: #edf7ef;
+  --fq-color-nav-current-bg: #e5f5ef;
+  --fq-color-nav-current-text: #0f766e;
+  --fq-color-calendar-selected-bg: #0f766e;
+  --fq-color-calendar-selected-text: #ffffff;
+  --fq-color-calendar-today-border: #0f766e;
+  --fq-color-calendar-record-dot: #0f766e;
+  --fq-color-icon-default: #526173;
+  --fq-color-icon-on-accent: #ffffff;
+  --fq-color-icon-error: #b42318;
+  --fq-color-icon-success: #166534;
+  --fq-color-overlay-scrim: #17212e;
+
+  --fq-type-font-family: Inter, system-ui, sans-serif;
+  --fq-type-page-compact-size: 1.625rem;
+  --fq-type-page-compact-line-height: 1.2307692;
+  --fq-type-page-compact-weight: 700;
+  --fq-type-page-wide-size: 2rem;
+  --fq-type-page-wide-line-height: 1.1875;
+  --fq-type-page-wide-weight: 700;
+  --fq-type-section-default-size: 1.25rem;
+  --fq-type-section-default-line-height: 1.3;
+  --fq-type-section-default-weight: 600;
+  --fq-type-section-compact-size: 1.125rem;
+  --fq-type-section-compact-line-height: 1.3333333;
+  --fq-type-section-compact-weight: 600;
+  --fq-type-body-default-size: 1rem;
+  --fq-type-body-default-line-height: 1.5;
+  --fq-type-body-default-weight: 400;
+  --fq-type-body-numeric-size: 1rem;
+  --fq-type-body-numeric-line-height: 1.5;
+  --fq-type-body-numeric-weight: 500;
+  --fq-type-label-default-size: 0.875rem;
+  --fq-type-label-default-line-height: 1.4285714;
+  --fq-type-label-default-weight: 500;
+  --fq-type-label-action-size: 0.875rem;
+  --fq-type-label-action-line-height: 1.4285714;
+  --fq-type-label-action-weight: 600;
+  --fq-type-label-small-size: 0.75rem;
+  --fq-type-label-small-line-height: 1.3333333;
+  --fq-type-label-small-weight: 500;
+  --fq-type-label-message-size: 0.875rem;
+  --fq-type-label-message-line-height: 1.4285714;
+  --fq-type-label-message-weight: 400;
+  --fq-type-label-day-size: 0.9375rem;
+  --fq-type-label-day-line-height: 1.2666667;
+  --fq-type-label-day-weight: 600;
+  --fq-type-brand-default-size: 1.25rem;
+  --fq-type-brand-default-line-height: 1.3;
+  --fq-type-brand-default-weight: 700;
+
+  --fq-space-none: 0;
+  --fq-space-inline-label: 2px;
+  --fq-space-inline-tight: 4px;
+  --fq-space-inline-control: 6px;
+  --fq-space-inline-standard: 8px;
+  --fq-space-field-inset: 10px;
+  --fq-space-calendar-inset: 11px;
+  --fq-space-calendar-row: 9px;
+  --fq-space-card-inset: 14px;
+  --fq-space-form-gap: 13px;
+  --fq-space-stack-standard: 12px;
+  --fq-space-stack-roomy: 16px;
+  --fq-space-stack-section: 24px;
+  --fq-space-page-compact: 12px;
+  --fq-space-page-default: 16px;
+  --fq-space-page-wide: 32px;
+
+  --fq-size-control-min: 44px;
+  --fq-size-icon-small: 16px;
+  --fq-size-icon-standard: 20px;
+  --fq-size-icon-status: 18px;
+  --fq-size-calendar-day-compact: 38px;
+  --fq-size-calendar-day-default: 45px;
+  --fq-size-calendar-dot: 4px;
+  --fq-size-navigation-header: 48px;
+  --fq-size-navigation-bottom: 56px;
+  --fq-size-content-auth: 416px;
+  --fq-size-content-intermediate: 600px;
+  --fq-size-content-wide: 1088px;
+  --fq-size-content-editor: 920px;
+
+  --fq-radius-control: 8px;
+  --fq-radius-surface: 14px;
+  --fq-radius-pill: 999px;
+
+  --fq-border-width-default: 1px;
+  --fq-border-width-focus: 2px;
+  --fq-border-focus-offset: 2px;
+
+  --fq-layout-breakpoint-compact: 360px;
+  --fq-layout-breakpoint-wide: 1024px;
+
+  --fq-elevation-none-opacity: 0;
+
+  --fq-overlay-scrim-opacity: 0.26;
+  --fq-elevation-none: none;
+}

@@ -1,0 +1,160 @@
+.fq-button,
+.fq-icon-button {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: var(--fq-size-control-min);
+  min-inline-size: min(100%, var(--fq-size-control-min));
+  margin: 0;
+  border: var(--fq-border-width-default) solid transparent;
+  border-radius: var(--fq-radius-control);
+  cursor: pointer;
+  font: inherit;
+}
+
+.fq-button {
+  padding: var(--fq-space-inline-tight) var(--fq-space-stack-roomy);
+  border-color: var(--fq-button-border, transparent);
+  background-color: var(--fq-button-bg);
+  color: var(--fq-button-text);
+  font-size: var(--fq-type-label-action-size);
+  font-weight: var(--fq-type-label-action-weight);
+  line-height: var(--fq-type-label-action-line-height);
+  text-align: center;
+}
+
+.fq-button[data-tone='primary'],
+.fq-button[data-tone='danger'] {
+  /* The Figma button variants reserve the same width for the idle and pending labels. */
+  min-inline-size: min(100%, 148px);
+}
+
+.fq-button[data-tone='primary'] {
+  --fq-button-bg: var(--fq-color-action-primary-bg-default);
+  --fq-button-hover: var(--fq-color-action-primary-bg-hover);
+  --fq-button-active: var(--fq-color-action-primary-bg-active);
+  --fq-button-text: var(--fq-color-action-primary-text);
+}
+
+.fq-button[data-tone='danger'] {
+  --fq-button-bg: var(--fq-color-action-destructive-bg-default);
+  --fq-button-hover: var(--fq-color-action-destructive-bg-hover);
+  --fq-button-active: var(--fq-color-action-destructive-bg-active);
+  --fq-button-text: var(--fq-color-action-destructive-text);
+}
+
+.fq-button[data-tone='secondary'],
+.fq-button[data-tone='text'],
+.fq-icon-button {
+  --fq-button-hover: var(--fq-color-action-secondary-bg-hover);
+  --fq-button-active: var(--fq-color-action-secondary-bg-active);
+}
+
+.fq-button[data-tone='secondary'],
+.fq-button[data-tone='text'] {
+  --fq-button-text: var(--fq-color-action-secondary-text);
+}
+
+.fq-button[data-tone='secondary'] {
+  --fq-button-bg: var(--fq-color-action-secondary-bg-default);
+  --fq-button-border: var(--fq-color-action-secondary-border);
+}
+
+.fq-button[data-tone='text'] {
+  --fq-button-bg: transparent;
+}
+
+.fq-icon-button {
+  inline-size: var(--fq-size-control-min);
+  padding: 0;
+  background-color: transparent;
+  color: var(--fq-color-icon-default);
+}
+
+.fq-icon-button-icon {
+  display: grid;
+  place-items: center;
+}
+
+@media (hover: hover) {
+  :is(.fq-button, .fq-icon-button):hover {
+    background-color: var(--fq-button-hover);
+  }
+}
+
+:is(.fq-button, .fq-icon-button):active {
+  background-color: var(--fq-button-active);
+}
+
+:is(.fq-button, .fq-icon-button):is(:disabled, [aria-disabled='true']) {
+  border-color: transparent;
+  background-color: var(--fq-color-action-disabled-bg);
+  color: var(--fq-color-text-disabled);
+  cursor: default;
+}
+
+.fq-button[data-loading='true'] {
+  background-color: var(--fq-color-action-loading-bg);
+  color: var(--fq-color-action-loading-text);
+  cursor: progress;
+}
+
+.fq-button-label,
+.fq-button-loading {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.fq-button[data-loading='true'] .fq-button-label {
+  visibility: hidden;
+}
+
+.fq-button-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fq-space-inline-standard);
+  inline-size: 100%;
+  contain: inline-size;
+}
+
+.fq-button-loading > :first-child {
+  flex: none;
+}
+
+.fq-button-loading > :last-child {
+  min-inline-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fq-button-loading > :first-child {
+    animation: fq-button-spin 1s linear infinite;
+  }
+}
+
+@keyframes fq-button-spin {
+  to { transform: rotate(1turn); }
+}
+
+.fq-button-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .fq-button,
+  .fq-icon-button {
+    border-color: ButtonText;
+  }
+
+  :is(.fq-button, .fq-icon-button):is(:disabled, [aria-disabled='true']) {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}

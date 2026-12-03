@@ -1,0 +1,61 @@
+.fq-dialog {
+  box-sizing: border-box;
+  inline-size: 292px;
+  max-inline-size: calc(100% - 2 * var(--fq-space-page-compact));
+  max-block-size: calc(100dvb - 2 * var(--fq-space-page-compact));
+  padding: var(--fq-space-card-inset);
+  border: var(--fq-border-width-default) solid var(--fq-color-border-surface);
+  border-radius: var(--fq-radius-surface);
+  color: var(--fq-color-text-primary);
+  background: var(--fq-color-bg-surface);
+}
+
+.fq-dialog[data-layout="wide"] {
+  inline-size: var(--fq-size-content-auth);
+}
+
+.fq-dialog::backdrop {
+  background: var(--fq-color-overlay-scrim);
+  opacity: var(--fq-overlay-scrim-opacity);
+}
+
+.fq-dialog__layout {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.fq-dialog__title {
+  margin: 0;
+  font-size: var(--fq-type-section-default-size);
+  font-weight: var(--fq-type-section-default-weight);
+  line-height: var(--fq-type-section-default-line-height);
+}
+
+.fq-dialog__content {
+  display: grid;
+  gap: var(--fq-space-inline-standard);
+  min-inline-size: 0;
+}
+
+.fq-dialog__content > p {
+  margin: 0;
+}
+
+.fq-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--fq-space-inline-standard);
+}
+
+.fq-dialog__actions > * {
+  max-inline-size: 100%;
+}
+
+@media (forced-colors: active) {
+  .fq-dialog {
+    border-color: CanvasText;
+  }
+}
