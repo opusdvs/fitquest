@@ -294,3 +294,81 @@ SHA тега v0.1.0, Goose schema 4, HTTPS 200 для контрольных м�
 
 Все критерии 8.4 выполнены, Git-тег остался на прежнем SHA.
 GHCR и Production не изменены; публикация образов выполняется в 8.5.
+
+## Публикация образов в GHCR (8.5)
+
+Публикация отделена от сборки и Production-развёртывания. После включения
+workflow в main и по запросу владельца выполнить:
+
+```bash
+gh workflow run release-publish.yml --ref main \
+  -f tag=v0.1.0 \
+  -f expected_sha=1961ebff4ee5271c4282f082c349e431a212ae25 \
+  -f build_run_id=47130572301 \
+  -f artifact_id=15732679313
+```
+
+Workflow использует официальные архивы успешной сборки 8.4, не пересобирает
+образы и не перемещает тег. Перед публикацией проверяет происхождение,
+контрольные суммы, метаданные и ID всех трёх образов. Имена:
+`ghcr.io/opusdvs/fitquest-api:v0.1.0`,
+`ghcr.io/opusdvs/fitquest-migrate:v0.1.0`,
+`ghcr.io/opusdvs/fitquest-caddy:v0.1.0`.
+Тег latest не создаётся. При частичной публикации повторить запуск с теми же
+параметрами (новый workflow_dispatch, не повтор только неудачных jobs);
+конфликт существующего тега требует расследования, а не перезаписи.
+При истечении срока артефакта требуется повторная проверенная сборка 8.4;
+если версия уже частично опубликована, не заменять её образы другими.
+
+Отдельный чистый runner проверяет загрузку всех образов по registry digest.
+После этого workflow сохраняет JSON-манифест как asset существующего GitHub
+Release (`fitquest-v0.1.0-images.json`), без замены существующего файла.
+Манифест содержит версию, SHA, платформу, происхождение сборки, ссылки
+по digest и Docker image ID. Для Production используются ссылки по digest,
+не теги и не локальные ID.
+
+Владелец согласовал публичную видимость всех трёх пакетов. После первой
+публикации GitHub Packages создаёт их приватными; в настройках каждого
+пакета установить Public и проверить связь с репозиторием. Это необратимая
+смена видимости. На доступном Linux-сервере проверить анонимную загрузку
+из манифеста, не изменяя работающий стек:
+
+```bash
+docker context show
+work=$(mktemp -d)
+(
+  set -euo pipefail
+  trap 'rm -rf -- "$work"' EXIT
+  gh release download v0.1.0 --pattern fitquest-v0.1.0-images.json --dir "$work"
+  mkdir "$work/docker"
+  export DOCKER_CONFIG="$work/docker"
+  printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+  docker context show
+  jq -e '.images | length == 3' "$work/fitquest-v0.1.0-images.json"
+  jq -r '.images[] | [.ref, .image_id] | @tsv' "$work/fitquest-v0.1.0-images.json" > "$work/images.tsv"
+  while IFS=$'\t' read -r ref id; do
+    namespace=${ref#ghcr.io/}
+    namespace=${namespace%@*}
+    digest=${ref##*@}
+    # Public registry access without any GitHub credentials.
+    token=$(curl -q --fail --silent --show-error --get \
+      --data-urlencode 'service=ghcr.io' \
+      --data-urlencode "scope=repository:$namespace:pull" \
+      https://ghcr.io/token | jq -er '.token')
+    printf 'header = "Authorization: Bearer %s"\n' "$token" | \
+      curl -q --config - --fail --silent --show-error \
+        --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+        "https://ghcr.io/v2/$namespace/manifests/$digest" > "$work/registry-manifest.json"
+    printf '%s  %s\n' "${digest#sha256:}" "$work/registry-manifest.json" | sha256sum -c -
+    docker pull --platform linux/amd64 "$ref"
+    docker image inspect "$ref" | jq -e --arg id "$id" --arg ref "$ref" '
+      .[0] | .Id == $id and .Os == "linux" and .Architecture == "amd64"
+        and (.RepoDigests | index($ref) != null)'
+  done < "$work/images.tsv"
+)
+```
+
+Проверка на доступном сервере не является Production-развёртыванием.
+Статус 8.5 закрывается только после успешной публикации, проверки манифеста,
+публичной загрузки 3/3 образов и фиксации результатов. PostgreSQL
+закрепляется отдельно в 8.6.
