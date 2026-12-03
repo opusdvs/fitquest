@@ -1,6 +1,8 @@
 # Развёртывание FitQuest на Linux
 
-Серверный Compose запускает PostgreSQL, одноразовый контейнер Goose, Go API и Caddy со статической сборкой веб-клиента. Браузер обращается к приложению и API по одному HTTPS-origin. Серверный проект называется `fitquest-deploy`. Для стенда задайте `COMPOSE_PROJECT_NAME=fitquest-stage` в отдельном файле окружения.
+Эта инструкция описывает существующий стек с локальной сборкой на Development-сервере. `develop.buildbyte.ru` — только Development, проект `fitquest-public-stage`. Результаты проверок ниже не подтверждают Production-развёртывание. Отдельный Production с готовыми образами из GHCR запланирован в [ROADMAP](../../ROADMAP.md#8-развёртывание); см. [требования к серверам](server-requirements.md).
+
+Серверный Compose запускает PostgreSQL, одноразовый контейнер Goose, Go API и Caddy со статической сборкой веб-клиента. Браузер обращается к приложению и API по одному HTTPS-origin. Имя проекта в Compose по умолчанию — `fitquest-deploy`. Для действующего Development сохраняйте `COMPOSE_PROJECT_NAME=fitquest-public-stage` и его тома; для изолированного тестового проекта используйте отдельное имя и файл окружения.
 
 ## Подготовка
 
