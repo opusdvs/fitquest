@@ -36,14 +36,27 @@ test-contract: contract check-api-generated test-integration
 
 .PHONY: test-e2e-accounts test-e2e-exercises test-e2e-workouts
 test-e2e-accounts:
-	./scripts/test-e2e-accounts.sh accounts.spec.ts
+	./scripts/test-e2e.sh accounts.spec.ts
 
 test-e2e-exercises:
-	./scripts/test-e2e-accounts.sh exercises.spec.ts
+	./scripts/test-e2e.sh exercises.spec.ts
 
 test-e2e-workouts:
-	./scripts/test-e2e-accounts.sh workouts.spec.ts
+	./scripts/test-e2e.sh workouts.spec.ts
 
 .PHONY: test-e2e-calendar
 test-e2e-calendar:
-	./scripts/test-e2e-accounts.sh calendar.spec.ts
+	./scripts/test-e2e.sh calendar.spec.ts
+
+.PHONY: test-e2e test-e2e-journey
+test-e2e-journey:
+	./scripts/test-e2e.sh journey.spec.ts
+
+test-e2e:
+	@status=0; for suite in accounts exercises workouts calendar journey coordination; do \
+		$(MAKE) test-e2e-$$suite || status=1; \
+	done; exit $$status
+
+.PHONY: test-e2e-coordination
+test-e2e-coordination:
+	./scripts/test-e2e.sh coordination.spec.ts

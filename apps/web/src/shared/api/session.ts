@@ -147,23 +147,28 @@ export function createSessionController(
 
     const task = coordination.run(async () => {
       requireCurrent(generation)
-      const pending = coordination.readPending()
+      const pending = await coordination.readPending()
+      requireCurrent(generation)
       if (pending) throw new PendingOperation(pending)
 
-      coordination.writePending('refresh')
+      await coordination.writePending('refresh')
+      if (generation !== snapshot.generation) {
+        await coordination.writePending(null)
+        requireCurrent(generation)
+      }
       let next: AccessToken
       try {
         next = decodeToken((await transport.refresh()).accessToken)
       } catch (error) {
         if (isSessionRequired(error)) {
-          coordination.writePending(null)
+          await coordination.writePending(null)
           if (previous) coordination.notifyChange()
         } else {
           coordination.notifyChange()
         }
         throw error
       }
-      coordination.writePending(null)
+      await coordination.writePending(null)
       requireCurrent(generation)
 
       if (previous && (
@@ -248,7 +253,8 @@ export function createSessionController(
 
     const task = coordination.run(async () => {
       requireCurrent(generation)
-      const pending = coordination.readPending()
+      const pending = await coordination.readPending()
+      requireCurrent(generation)
       if (pending) throw new PendingOperation(pending)
     }).catch((error: unknown) => {
       applyRefreshFailure(error, generation, false)
@@ -311,11 +317,12 @@ export function createSessionController(
     try {
       await coordination.run(async () => {
         if (disposed || logoutTask) throw new DOMException('Вход отменён.', 'AbortError')
-        if (coordination.readPending() === 'logout') {
+        if (await coordination.readPending() === 'logout') {
           throw new PendingOperation('logout')
         }
+        if (disposed || logoutTask) throw new DOMException('Вход отменён.', 'AbortError')
         const next = decodeToken((await transport.login(credentials)).accessToken)
-        coordination.writePending(null)
+        await coordination.writePending(null)
         if (disposed || logoutTask) return
         reset('checking')
         generation = snapshot.generation
@@ -339,11 +346,13 @@ export function createSessionController(
     const { generation } = snapshot
     const task = coordination.run(async () => {
       requireCurrent(generation)
-      if (retry && coordination.readPending() !== 'logout') return
-      coordination.writePending('logout')
+      if (retry && await coordination.readPending() !== 'logout') return
+      requireCurrent(generation)
+      await coordination.writePending('logout')
+      requireCurrent(generation)
       coordination.notifyChange()
       await transport.logout()
-      coordination.writePending(null)
+      await coordination.writePending(null)
       coordination.notifyChange()
     }).then(() => {
       if (generation === snapshot.generation) publish('anonymous')

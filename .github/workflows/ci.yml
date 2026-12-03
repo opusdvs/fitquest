@@ -22,3 +22,37 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: make check
       - run: make test-integration
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/web exec playwright install --with-deps --no-shell chromium
+      - name: Enable Chromium user namespaces for the pinned browser
+        run: |
+          chrome=$(pnpm --dir apps/web exec node -p "require('@playwright/test').chromium.executablePath()")
+          test -x "$chrome"
+          # Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor.
+          # Grant only the installed Chromium executable access to its sandbox.
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile fitquest-playwright-chromium "%s" flags=(unconfined) {\n  userns,\n}\n' "$chrome" |
+            sudo tee /etc/apparmor.d/fitquest-playwright-chromium >/dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/fitquest-playwright-chromium
+      - run: make test-e2e
+        env:
+          FITQUEST_E2E_ARTIFACTS_DIR: ${{ runner.temp }}/fitquest-e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: ${{ runner.temp }}/fitquest-e2e
+          if-no-files-found: warn

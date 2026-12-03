@@ -2,8 +2,13 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-run=$(mktemp -d)
-project=fitquest-accounts-$(basename "$run" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]')
+if [ -n "${FITQUEST_E2E_ARTIFACTS_DIR:-}" ]; then
+  mkdir -p "$FITQUEST_E2E_ARTIFACTS_DIR"
+  run=$(mktemp -d "$FITQUEST_E2E_ARTIFACTS_DIR/run.XXXXXX")
+else
+  run=$(mktemp -d)
+fi
+project=fitquest-test-$(basename "$run" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]')
 api_pid=
 web_pid=
 export POSTGRES_DB=fitquest_test POSTGRES_USER=fitquest_test POSTGRES_PASSWORD=fitquest_test_only POSTGRES_PORT=0
@@ -87,5 +92,5 @@ wait_for_http "$api_pid" "$api_origin/readyz" "$run/api.log"
 web_pid=$!
 wait_for_http "$web_pid" "$web_origin/" "$run/web.log"
 
-FITQUEST_E2E_BASE_URL="$web_origin" FITQUEST_E2E_OUTPUT="$run/playwright" \
-  pnpm --dir apps/web exec playwright test --config playwright.accounts.config.ts "$@"
+FITQUEST_E2E_BASE_URL="$web_origin" FITQUEST_E2E_OUTPUT="$run/playwright" PLAYWRIGHT_HTML_OUTPUT_DIR="$run/report" \
+  pnpm --dir apps/web exec playwright test --config playwright.config.ts "$@"

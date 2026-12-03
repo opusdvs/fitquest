@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PendingSessionOperation, SessionCoordination } from './session-coordination'
+import { CoordinationUnavailable, type PendingSessionOperation, type SessionCoordination } from './session-coordination'
 import { createSessionController, type SessionTransport } from './session'
 
 const denied = { status: 401, code: 'session_required' }
@@ -24,8 +24,8 @@ function createCoordinationGroup() {
         queue = task.then(() => undefined, () => undefined)
         return task
       },
-      readPending: () => pending,
-      writePending: (value) => { pending = value },
+      readPending: async () => pending,
+      writePending: async (value) => { pending = value },
       notifyChange() {
         for (const [other, listener] of listeners) {
           if (other !== tab) queueMicrotask(listener)
@@ -57,6 +57,81 @@ function deferred<T>() {
 }
 
 describe('session controller', () => {
+  it('waits for the refresh marker to commit before making a refresh request', async () => {
+    const transport = createTransport()
+    const group = createCoordinationGroup()
+    const coordination = group.create()
+    const writePending = coordination.writePending
+    const committed = deferred<void>()
+    coordination.writePending = vi.fn(async value => {
+      if (value === 'refresh') await committed.promise
+      await writePending(value)
+    })
+    const controller = createSessionController(transport, coordination)
+    const started = controller.start()
+    await vi.waitFor(() => expect(coordination.writePending).toHaveBeenCalledWith('refresh'))
+    expect(transport.refresh).not.toHaveBeenCalled()
+    committed.resolve()
+    await started
+    expect(transport.refresh).toHaveBeenCalledTimes(1)
+    expect(group.pending()).toBeNull()
+    controller.dispose()
+  })
+
+  it('does not refresh when storing the marker fails', async () => {
+    const transport = createTransport()
+    const coordination = createCoordinationGroup().create()
+    coordination.writePending = async () => { throw new CoordinationUnavailable() }
+    const controller = createSessionController(transport, coordination)
+    await controller.start()
+    expect(transport.refresh).not.toHaveBeenCalled()
+    expect(controller.getSnapshot().state).toBe('unsupported')
+    controller.dispose()
+  })
+
+  it('does not refresh after its generation changes while reading the marker', async () => {
+    const transport = createTransport()
+    const coordination = createCoordinationGroup().create()
+    const reading = deferred<PendingSessionOperation | null>()
+    coordination.readPending = vi.fn(() => reading.promise)
+    const controller = createSessionController(transport, coordination)
+    const started = controller.start()
+    await vi.waitFor(() => expect(coordination.readPending).toHaveBeenCalledTimes(1))
+    controller.dispose()
+    reading.resolve(null)
+    await started
+    expect(transport.refresh).not.toHaveBeenCalled()
+  })
+
+  it('does not send logout before its marker commits or publish success before clearing it', async () => {
+    const transport = createTransport()
+    const group = createCoordinationGroup()
+    const coordination = group.create()
+    const controller = createSessionController(transport, coordination)
+    await controller.start()
+    const stored = deferred<void>()
+    const cleared = deferred<void>()
+    const originalWrite = coordination.writePending
+    coordination.writePending = vi.fn(async value => {
+      await (value === 'logout' ? stored.promise : cleared.promise)
+      await originalWrite(value)
+    })
+    const signingOut = controller.logout()
+    await vi.waitFor(() => expect(coordination.writePending).toHaveBeenCalledWith('logout'))
+    expect(transport.logout).not.toHaveBeenCalled()
+    expect(controller.getSnapshot().state).toBe('logging-out')
+    stored.resolve()
+    await vi.waitFor(() => expect(coordination.writePending).toHaveBeenCalledWith(null))
+    expect(transport.logout).toHaveBeenCalledTimes(1)
+    expect(controller.getSnapshot().state).toBe('logging-out')
+    expect(group.pending()).toBe('logout')
+    cleared.resolve()
+    await signingOut
+    expect(controller.getSnapshot().state).toBe('anonymous')
+    expect(group.pending()).toBeNull()
+    controller.dispose()
+  })
+
   it('restores only once and retries a failed profile read without rotating again', async () => {
     const transport = createTransport()
     transport.profile.mockRejectedValueOnce(new Error('offline'))
