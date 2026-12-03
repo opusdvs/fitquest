@@ -50,3 +50,23 @@
 В файле `FitQuest Design System` собраны 22 базовых фрейма для 11 маршрутов и служебных входов на 390 × 844 и 1440 × 900. К каждому входу из индекса доступны состояния и применимые диалоги. [Индекс экранов](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-27927) · [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=18-268) · [Проверки адаптивности](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=18-269)
 
 Владелец согласовал этот комплект для первой версии FitQuest 2 декабря 2026 года. Маршруты, операции API, переходы и результаты проверок связаны с фреймами в [индексе детализированных макетов](screens.md).
+
+## Интерактивный прототип MVP
+
+Кликабельные копии согласованных экранов собраны на странице MVP Prototype в файле Design System. Для каждого сценария начните с отдельной ссылки. [Страница прототипа в Figma](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=49-3405) · [Сценарии и результаты UX-прогона](usability-review.md)
+
+| Сценарий | Телефон, 390 × 844 | Широкий экран, 1440 × 900 |
+| --- | --- | --- |
+| Регистрация, вход, профиль и выход | [Открыть на телефоне](https://www.figma.com/proto/OrHevmNlnZvML8JX1RnSPm/FitQuest-Design-System?page-id=49%3A3405&node-id=49-3406&starting-point-node-id=49%3A3406&scaling=scale-down&hide-ui=1) | [Открыть на широком экране](https://www.figma.com/proto/OrHevmNlnZvML8JX1RnSPm/FitQuest-Design-System?page-id=49%3A3405&node-id=52-5160&starting-point-node-id=52%3A5160&scaling=scale-down&hide-ui=1) |
+| Запись и редактирование тренировки, календарь и удаление | [Открыть на телефоне](https://www.figma.com/proto/OrHevmNlnZvML8JX1RnSPm/FitQuest-Design-System?page-id=49%3A3405&node-id=52-138&starting-point-node-id=52%3A138&scaling=scale-down&hide-ui=1) | [Открыть на широком экране](https://www.figma.com/proto/OrHevmNlnZvML8JX1RnSPm/FitQuest-Design-System?page-id=49%3A3405&node-id=52-5304&starting-point-node-id=52%3A5304&scaling=scale-down&hide-ui=1) |
+| Фильтр и создание личного упражнения | [Открыть на телефоне](https://www.figma.com/proto/OrHevmNlnZvML8JX1RnSPm/FitQuest-Design-System?page-id=49%3A3405&node-id=52-51&starting-point-node-id=52%3A51&scaling=scale-down&hide-ui=1) | [Открыть на широком экране](https://www.figma.com/proto/OrHevmNlnZvML8JX1RnSPm/FitQuest-Design-System?page-id=49%3A3405&node-id=52-5217&starting-point-node-id=52%3A5217&scaling=scale-down&hide-ui=1) |
+
+## Передача в разработку
+
+Основа реализации — макеты MVP, согласованные 2 декабря 2026 года, и прошедший UX-прогон прототип. Сверьте маршрут с индексом и откройте нужное состояние и варианты компонентов. [Индекс экранов](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-27927) · [Состояния экранов](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=18-268) · [Компоненты](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-38) · [Variables](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=2-2)
+
+Ссылки на индекс, состояния, проверки адаптивности, компоненты, переменные и страницу прототипа сверены через авторизованный Figma MCP. Из текущей сессии Codex подтверждены чтение и редактирование файла. В отдельной проверке headless Chromium ссылка на запись тренировки в прототипе вернула HTTP 200, ссылка на индекс экранов в редакторе вернула HTTP 403. Владелец подтвердил, что интерфейс реализует Codex. Для работы с экранами и компонентами Codex использует авторизованный Figma MCP. При открытии ссылки на именованную версию в браузере Playwright получен HTTP 403. Владелец подтвердил свой доступ. [Доступ к файлам Figma](https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes)
+
+Согласованные правки доступности внесены и проверены. Владелец предоставил ссылку на именованную версию «FitQuest MVP · Передача в разработку». Ссылки выше открывают текущие узлы для работы с экранами и компонентами. Для просмотра именованной версии Figma требует право `Can edit`. [Именованная версия](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm/FitQuest-Design-System?version-id=2428488635036507314&node-id=0-1) · [Результаты правок](accessibility.md#исправленные-отклонения) · [История версий Figma](https://help.figma.com/hc/en-us/articles/360038006754-View-a-file-s-version-history)
+
+[Результаты аудита и правила доступности](accessibility.md) · [Руководство по реализации](handoff.md)
