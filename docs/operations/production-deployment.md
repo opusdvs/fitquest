@@ -2,8 +2,9 @@
 
 Production-конфигурация находится в `deploy/production/`, проект
 `fitquest-prod`. Это отдельный стек, не обновление Development
-(`fitquest-public-stage`). Целевой сервер и домен ещё не согласованы;
-фактическая выкладка — задача 8.12 после 8.7–8.11.
+(`fitquest-public-stage`). Целевой сервер `prod-fitquest` и домен `prod.fitquest.buildbyte.ru` согласованы;
+[аудит 8.7](production-server-audit.md) подтвердил минимальный профиль.
+Подготовка сервера предстоит; фактическая выкладка — задача 8.12 после 8.8–8.11.
 См. [системные требования](server-requirements.md).
 
 ## Подготовка
