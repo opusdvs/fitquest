@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { calendarQueryKey } from '../entities/workout'
+import { categoryQueryKey, exerciseQueryKey } from '../entities/exercise'
+import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, workoutDetailQueryKey, workoutHistoryQueryKey } from '../entities/workout'
 import { workoutApi } from '../shared/api'
 import type { SessionTransport } from '../shared/api/session'
 import type { PendingSessionOperation, SessionCoordination } from '../shared/api/session-coordination'
@@ -29,7 +30,18 @@ describe('account runtime', () => {
     const runtime = createAccountsRuntime(transport, coordination)
     await runtime.session.start()
     const oldCache = runtime.getQueryClient()
-    oldCache.setQueryData(['private'], { owner: 'a' })
+    const privateKeys = [categoryQueryKey, [...exerciseQueryKey, null], workoutHistoryQueryKey,
+      workoutDetailQueryKey('workout-a'), historyViewQueryKey, calendarViewQueryKey]
+    for (const key of privateKeys) oldCache.setQueryData(key, { owner: 'a' })
+    let requestSignal: AbortSignal | undefined
+    let finishRead!: (value: string) => void
+    const pendingRead = oldCache.fetchQuery({
+      queryKey: [...exerciseQueryKey, 'pending'],
+      queryFn: ({ signal }) => {
+        requestSignal = signal
+        return new Promise<string>(resolve => { finishRead = resolve })
+      },
+    }).catch(() => undefined)
     const monthKey = [...calendarQueryKey, '2026-10', 'UTC']
     oldCache.setQueryData(monthKey, { month: '2026-10', timeZone: 'UTC', days: [] })
     runtime.session.updateProfile({ ...profile, timeZone: 'Europe/Vilnius' })
@@ -41,7 +53,12 @@ describe('account runtime', () => {
     expect(runtime.getQueryClient()).not.toBe(oldCache)
     profile = { id: 'b', email: 'b@example.test', timeZone: 'Europe/Vilnius' }
     await runtime.session.login({ email: profile.email, password: 'synthetic-password' })
-    expect(runtime.getQueryClient().getQueryData(['private'])).toBeUndefined()
+    expect(requestSignal?.aborted).toBe(true)
+    finishRead('old account response')
+    await pendingRead
+    for (const key of privateKeys) expect(runtime.getQueryClient().getQueryData(key)).toBeUndefined()
+    expect(oldCache.getQueryCache().getAll()).toEqual([])
+    expect(runtime.getQueryClient().getMutationCache().getAll()).toEqual([])
     expect(runtime.getQueryClient().getQueryData(monthKey)).toBeUndefined()
     expect(runtime.getQueryClient().getQueryData(['profile'])).toEqual(profile)
     runtime.session.dispose()
