@@ -1,0 +1,103 @@
+.exercise-catalog {
+  display: grid;
+  gap: var(--fq-space-stack-roomy);
+  min-inline-size: 0;
+}
+
+.exercise-catalog-header {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+  min-inline-size: 0;
+}
+
+.exercise-catalog-header h1 {
+  margin: 0;
+  font-size: var(--fq-type-page-compact-size);
+  font-weight: var(--fq-type-page-compact-weight);
+  line-height: var(--fq-type-page-compact-line-height);
+  overflow-wrap: anywhere;
+}
+
+.exercise-catalog-filter {
+  display: grid;
+  gap: var(--fq-space-inline-standard);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--fq-type-label-default-size);
+  font-weight: var(--fq-type-label-default-weight);
+  line-height: var(--fq-type-label-default-line-height);
+}
+
+.exercise-catalog-filter legend {
+  padding: 0;
+  margin-block-end: var(--fq-space-inline-standard);
+}
+
+.exercise-catalog-categories {
+  display: flex;
+  gap: var(--fq-space-inline-standard);
+  flex-wrap: wrap;
+}
+
+.exercise-catalog-categories > .fq-button[data-tone] {
+  min-inline-size: var(--fq-size-control-min);
+  overflow-wrap: anywhere;
+}
+
+.exercise-catalog-list {
+  display: grid;
+  gap: var(--fq-space-stack-roomy);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.exercise-catalog-table {
+  display: none;
+}
+
+.exercise-catalog-status {
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  .exercise-catalog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--fq-space-inline-standard);
+  }
+
+  .exercise-catalog-header h1 {
+    font-size: var(--fq-type-page-wide-size);
+    font-weight: var(--fq-type-page-wide-weight);
+    line-height: var(--fq-type-page-wide-line-height);
+  }
+
+  .exercise-catalog-list {
+    display: none;
+  }
+
+  .exercise-catalog-table {
+    display: table;
+    inline-size: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0 var(--fq-space-stack-roomy);
+    margin-block-start: calc(-1 * var(--fq-space-stack-roomy));
+  }
+
+  .exercise-catalog-category-col {
+    inline-size: 96px;
+  }
+
+  .exercise-catalog-type-col {
+    inline-size: 88px;
+  }
+
+  .exercise-catalog-scope-col {
+    inline-size: 90px;
+  }
+}

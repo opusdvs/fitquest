@@ -1,0 +1,30 @@
+.create-exercise-form {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+  min-inline-size: 0;
+}
+
+.create-exercise-form p {
+  margin: 0;
+}
+
+.create-exercise-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fq-space-inline-standard);
+}
+
+.create-exercise-actions > button {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.fq-dialog:has(.create-exercise-form) {
+  max-inline-size: calc(100% - 2 * var(--fq-space-page-default));
+}
+
+@media (width < 360px) {
+  .fq-dialog:has(.create-exercise-form) {
+    max-inline-size: calc(100% - 2 * var(--fq-space-page-compact));
+  }
+}
