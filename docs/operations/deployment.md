@@ -118,7 +118,7 @@ compose exec -T api fitquest account enable "$ACCOUNT_ID"
 compose exec -T api fitquest account delete "$ACCOUNT_ID"
 ```
 
-Для каждой операции ведите отдельный журнал вне БД и вне архивов (каталог `0700`, файл `0600`), например в `$HOME/fitquest-account-operations/fitquest-deploy/`. Храните UTC-время, UUID, действие (disable/enable/delete), уникальный номер операции, состояние (intent/completed/failed) и идентификатор оператора, без личных данных и секретов. До первой копии создайте журнал и отметьте начало учёта. Если есть копии, созданные до начала учёта, установите достоверное состояние операций для них, иначе не используйте их для возврата в эксплуатацию.
+Для каждой операции ведите отдельный журнал JSONL вне БД и вне архивов (каталог `0700`, файл `0600`), например `$HOME/fitquest-account-operations/fitquest-deploy/operations.jsonl`. На действующем стенде журнал уже инициализирован в `$HOME/fitquest-account-operations/fitquest-public-stage/operations.jsonl`; не создавайте второй параллельный журнал для того же окружения. Храните UTC-время, UUID, действие (disable/enable/delete), уникальный номер операции, состояние (intent/completed/failed) и идентификатор оператора, без личных данных и секретов. До первой копии создайте журнал и отметьте начало учёта записью JSONL с полями `event: tracking-start` и `utc`. Если есть копии, созданные до начала учёта, установите достоверное состояние операций для них, иначе не используйте их для возврата в эксплуатацию.
 
 Операции с аккаунтами, резервное копирование и восстановление сериализует один оператор; при нескольких операторах используйте общую исключительную блокировку `flock` на защищённом файле на хосте. Перед каждой командой запишите intent и синхронизируйте файл (`sync -f`), только затем выполняйте команду; запишите результат и снова синхронизируйте. При неопределённом исходе не считайте операцию неуспешной или успешной автоматически: сверяйте состояние аккаунта без изменения данных. Незавершённое удаление и блокировка считаются подлежащими применению при восстановлении до ручного разрешения; незавершённая разблокировка сама по себе не снимает блокировку. Не сокращайте журнал ранее истечения всех копий, которые могут содержать затронутый аккаунт или его прежнее состояние. Удаление относится к UUID, а не email: новый аккаунт с тем же email не должен удаляться.
 
@@ -131,13 +131,23 @@ compose exec -T api fitquest account delete "$ACCOUNT_ID"
   journal_dir="$HOME/fitquest-account-operations/fitquest-deploy"
   mkdir -p "$journal_dir"
   chmod 700 "$HOME/fitquest-account-operations" "$journal_dir"
-  journal="$journal_dir/operations.tsv"
+  journal="$journal_dir/operations.jsonl"
+  # Журнал должен быть инициализирован до первой резервной копии.
+  test -f "$journal"
   operation_id=$(cat /proc/sys/kernel/random/uuid)
   record() {
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$(date -u +%FT%TZ)" "$ACCOUNT_ID" "$action" "$operation_id" "$1" "$(id -un)" >> "$journal"
-    chmod 600 "$journal"
-    sync -f "$journal"
+    python3 - "$journal" "$ACCOUNT_ID" "$action" "$operation_id" "$1" "$(id -un)" <<'PYTHON'
+import datetime, json, os, sys
+journal, account, action, operation, status, operator = sys.argv[1:]
+with open(journal, 'a', encoding='utf-8') as output:
+    output.write(json.dumps({
+        'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'id': account, 'action': action, 'operation': operation,
+        'status': status, 'operator': operator,
+    }) + '\n')
+    output.flush()
+    os.fsync(output.fileno())
+PYTHON
   }
   case "$action" in disable|enable|delete) ;; *) exit 2 ;; esac
   # Только после проверки UUID и подтверждения операции.
