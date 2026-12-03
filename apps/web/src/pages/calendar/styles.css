@@ -1,0 +1,104 @@
+.calendar-page,
+.calendar-layout,
+.calendar-results,
+.calendar-workouts {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--fq-space-stack-roomy);
+  align-items: start;
+}
+
+.calendar-page h1 {
+  margin: 0;
+  font-size: var(--fq-type-page-compact-size);
+  font-weight: var(--fq-type-page-compact-weight);
+  line-height: var(--fq-type-page-compact-line-height);
+  overflow-wrap: anywhere;
+}
+
+.calendar-month-card {
+  padding: var(--fq-space-calendar-inset);
+}
+
+.calendar-month-card .fq-card__content {
+  gap: 0;
+}
+
+.calendar-days {
+  inline-size: 100%;
+  max-inline-size: calc(7 * var(--fq-size-calendar-day-default) + 6 * var(--fq-space-inline-label));
+  margin-inline: auto;
+  table-layout: fixed;
+  border-spacing: 0 var(--fq-space-calendar-row);
+  color: var(--fq-color-text-secondary);
+  font-size: var(--fq-type-label-small-size);
+  line-height: var(--fq-type-label-small-line-height);
+  text-align: center;
+}
+
+.calendar-days th,
+.calendar-days td {
+  padding: 0;
+}
+
+.calendar-days th {
+  font-weight: var(--fq-type-label-small-weight);
+}
+
+.calendar-days .fq-calendar-day {
+  margin-inline: auto;
+}
+
+.calendar-legend {
+  margin: 0;
+  color: var(--fq-color-text-secondary);
+  font-size: var(--fq-type-label-message-size);
+  line-height: var(--fq-type-label-message-line-height);
+}
+
+.calendar-results,
+.calendar-workouts {
+  gap: var(--fq-space-stack-standard);
+}
+
+.calendar-results h2 {
+  margin: 0;
+  font-size: var(--fq-type-section-default-size);
+  line-height: var(--fq-type-section-default-line-height);
+  font-weight: var(--fq-type-section-default-weight);
+  overflow-wrap: anywhere;
+}
+
+.calendar-workouts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-workouts li {
+  min-inline-size: 0;
+}
+
+.calendar-workouts .fq-icon {
+  color: var(--fq-color-icon-default);
+}
+
+@media (min-width: 1024px) {
+  .calendar-page h1 {
+    font-size: var(--fq-type-page-wide-size);
+    font-weight: var(--fq-type-page-wide-weight);
+    line-height: var(--fq-type-page-wide-line-height);
+  }
+
+  .calendar-layout {
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+    gap: var(--fq-space-stack-section);
+  }
+
+  .calendar-workouts .fq-list-row__content {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

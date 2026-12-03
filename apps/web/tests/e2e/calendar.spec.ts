@@ -1,0 +1,240 @@
+import { randomUUID } from 'node:crypto'
+import { type Page, expect, test } from '@playwright/test'
+
+test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
+
+const password = 'FitQuest test account password'
+const monthUrl = '/calendar?month=2026-10'
+const selectedUrl = `${monthUrl}&day=2026-10-25`
+const viewports = [[320, 844], [359, 844], [360, 844], [390, 844], [768, 1024], [1023, 800], [1024, 800], [1280, 800], [1440, 900]]
+
+function button(page: Page, name: string) {
+  return page.getByRole('button', { name, exact: true })
+}
+
+function nav(page: Page, name: string) {
+  return page.getByRole('link', { name, exact: true }).filter({ visible: true })
+}
+
+function day(page: Page, number: number, month = 'октября') {
+  return page.getByRole('grid').getByRole('button', { name: new RegExp(`\\b${number} ${month}`) })
+}
+
+function workouts(page: Page) {
+  return page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')
+}
+
+async function signIn(page: Page, fromLogin = false) {
+  const email = `fitquest-${randomUUID()}@example.test`
+  if (fromLogin) await page.getByRole('link', { name: 'Создать аккаунт' }).click()
+  else await page.goto('/register')
+  await expect(page.getByLabel('Электронная почта', { exact: true })).toBeVisible()
+  await page.getByLabel('Электронная почта', { exact: true }).fill(email)
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+  await button(page, 'Зарегистрироваться').click()
+  await expect(page).toHaveURL(/\/login$/)
+  await page.getByLabel('Электронная почта', { exact: true }).fill(email)
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+  await button(page, 'Войти').click()
+  await expect(page).toHaveURL(/\/workouts$/)
+}
+
+async function setZone(page: Page, zone: string) {
+  await nav(page, 'Профиль').click()
+  await page.getByLabel('Часовой пояс', { exact: true }).selectOption(zone)
+  await button(page, 'Сохранить').click()
+  await expect(page.getByText('Часовой пояс сохранён')).toBeVisible()
+}
+
+async function createExercise(page: Page) {
+  const name = `Календарь ${randomUUID()}`
+  await nav(page, 'Упражнения').click()
+  await button(page, 'Создать личное упражнение').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Название', { exact: true }).fill(name)
+  await dialog.getByLabel('Категория', { exact: true }).selectOption({ label: 'Верх тела' })
+  await dialog.getByLabel('Тип упражнения', { exact: true }).selectOption({ label: 'Силовое' })
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  return name
+}
+
+async function createWorkout(page: Page, exercise: string, date: string, time: string, offset?: string) {
+  await nav(page, 'История').click()
+  await button(page, 'Записать тренировку').click()
+  await page.getByLabel('Дата', { exact: true }).fill(date)
+  await page.getByLabel('Время', { exact: true }).fill(time)
+  await button(page, 'Добавить упражнение').click()
+  await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
+  await page.getByLabel(/Повторения/).first().fill('8')
+  await page.getByLabel(/Вес/).first().fill('15')
+  if (offset) {
+    await button(page, 'Сохранить').click()
+    await page.getByLabel('Смещение UTC').selectOption(offset)
+  }
+  const response = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/v1/workouts'))
+  await button(page, 'Сохранить').click()
+  expect((await response).status()).toBe(201)
+  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
+  return new URL(page.url()).pathname
+}
+
+test('календарь реальных тренировок: DST, ссылки, URL, часовой пояс, обновление и изоляция', async ({ page, browser }, testInfo) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => {
+    if (message.type() === 'error' && !/status of 401\b/.test(message.text())) errors.push(message.text())
+  })
+  page.on('response', response => {
+    if (response.status() >= 400 && !(response.status() === 401 && response.url().endsWith('/auth/refresh'))) {
+      errors.push(`${response.status()} ${new URL(response.url()).pathname}`)
+    }
+  })
+  await page.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'))
+  await signIn(page)
+  await setZone(page, 'Europe/Vilnius')
+  const exercise = await createExercise(page)
+  const first = await createWorkout(page, exercise, '2026-10-25', '03:30', '+03:00')
+  const second = await createWorkout(page, exercise, '2026-10-25', '03:30', '+02:00')
+  // A local midnight entry belongs to September in UTC.
+  const midnight = await createWorkout(page, exercise, '2026-10-01', '00:00')
+  await nav(page, 'Календарь').click()
+  await expect(page.getByRole('heading', { name: 'Календарь' })).toBeVisible()
+  await day(page, 25).click()
+  await expect(workouts(page)).toHaveCount(2)
+  await expect(workouts(page).nth(0)).toHaveAttribute('href', first)
+  await expect(workouts(page).nth(1)).toHaveAttribute('href', second)
+  await expect(page.getByText('03:30', { exact: true })).toHaveCount(2)
+  await expect(day(page, 1)).toHaveAccessibleName(/есть тренировки/)
+  await expect(day(page, 25)).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(workouts(page)).toHaveCount(2)
+
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expect(page.getByRole('columnheader')).toHaveCount(7)
+    const dimensions = await day(page, 25).boundingBox()
+    expect(dimensions?.width).toBeGreaterThanOrEqual(width < 390 ? 38 : 45)
+    expect(dimensions?.height).toBeGreaterThanOrEqual(44)
+    await page.screenshot({ path: testInfo.outputPath(`calendar-${width}.png`) })
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  for (const [width, height] of [[320, 844], [390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expect(workouts(page)).toHaveCount(2)
+    await page.screenshot({ path: testInfo.outputPath(`calendar-${width}-200-percent.png`) })
+    await workouts(page).last().scrollIntoViewIfNeeded()
+    await expect(workouts(page).last()).toBeInViewport()
+    await page.evaluate(() => window.scrollTo(0, 0))
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await day(page, 25).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(day(page, 24)).toBeFocused()
+  await expect(day(page, 25)).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Space')
+  await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
+  await expect(day(page, 24)).toHaveAttribute('aria-pressed', 'true')
+  await expect(day(page, 24)).toBeFocused()
+  await expect(day(page, 24).locator('.fq-calendar-day__face')).not.toHaveCSS('box-shadow', 'none')
+  await page.screenshot({ path: testInfo.outputPath('calendar-empty-day-focus-390.png') })
+  await button(page, 'Следующий месяц').click()
+  await expect(page).toHaveURL(/\/calendar\?month=2026-11$/)
+  await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
+  await page.goBack()
+  await expect(day(page, 24)).toHaveAttribute('aria-pressed', 'true')
+  await page.goForward()
+  await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
+  await page.goBack()
+  await expect(day(page, 24)).toHaveAttribute('aria-pressed', 'true')
+  await page.goBack()
+  await expect(workouts(page)).toHaveCount(2)
+
+  await workouts(page).nth(0).click()
+  await expect(page).toHaveURL(new RegExp(`${first}$`))
+  await expect(page.getByText(exercise, { exact: true })).toBeVisible()
+  await button(page, 'Назад').click()
+  await expect(page).toHaveURL(new RegExp(selectedUrl.replace('?', '\\?') + '$'))
+  await expect(workouts(page).nth(0)).toBeFocused()
+  await workouts(page).nth(1).click()
+  await expect(page).toHaveURL(new RegExp(`${second}$`))
+  await button(page, 'Редактировать').click()
+  await page.getByLabel('Дата', { exact: true }).fill('2026-10-26')
+  const changed = page.waitForResponse(response => response.request().method() === 'PATCH' && response.url().includes('/api/v1/workouts/'))
+  await button(page, 'Сохранить').click()
+  expect((await changed).status()).toBe(200)
+  await button(page, 'Назад').click()
+  await expect(workouts(page)).toHaveCount(1)
+  await day(page, 26).click()
+  await expect(workouts(page)).toHaveCount(1)
+  await expect(workouts(page).first()).toHaveAttribute('href', second)
+  await workouts(page).first().click()
+  await button(page, 'Удалить тренировку').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
+  await expect(page).toHaveURL(/\/workouts$/)
+  await nav(page, 'Календарь').click()
+  await day(page, 26).click()
+  await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
+
+  await setZone(page, 'UTC')
+  await nav(page, 'Календарь').click()
+  await day(page, 1).click()
+  await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
+  await button(page, 'Предыдущий месяц').click()
+  await day(page, 30, 'сентября').click()
+  await expect(workouts(page)).toHaveCount(1)
+  await expect(workouts(page).first()).toHaveAttribute('href', midnight)
+  await expect(workouts(page).first()).toContainText('21:00')
+  await button(page, 'Следующий месяц').click()
+  await day(page, 25).click()
+  await expect(workouts(page)).toHaveCount(1)
+  await expect(workouts(page).first()).toContainText('00:30')
+  const separate = await browser.newContext({ baseURL: new URL(page.url()).origin, locale: 'ru-RU', timezoneId: 'America/New_York' })
+  try {
+    const other = await separate.newPage()
+    await signIn(other)
+    await other.goto(selectedUrl)
+    await expect(other.getByText('В этом месяце нет тренировок')).toBeVisible()
+    await expect(workouts(other)).toHaveCount(0)
+  } finally {
+    await separate.close()
+  }
+  await expect(workouts(page)).toHaveCount(1)
+  await nav(page, 'Профиль').click()
+  await button(page, 'Выйти').click()
+  await expect(page).toHaveURL(/\/login$/)
+  await signIn(page, true)
+  await nav(page, 'Календарь').click()
+  await day(page, 25).click()
+  await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
+  await expect(workouts(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('ошибка чтения, повтор и границы месяца', async ({ page }, testInfo) => {
+  await signIn(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  let fail = true
+  await page.route(/\/api\/v1\/calendar(?:\?|$)/, async route => {
+    if (fail) await route.abort()
+    else await route.continue()
+  })
+  await page.goto('/calendar?month=0001-01&day=0001-02-01')
+  await expect(page).toHaveURL(/\/calendar\?month=0001-01$/)
+  await expect(page.getByText('Не удалось загрузить месяц')).toBeVisible()
+  await expect(button(page, 'Предыдущий месяц')).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('calendar-error-390.png') })
+  fail = false
+  await button(page, 'Повторить').click()
+  await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
+  await expect(page.getByRole('grid', { name: 'Январь 0001' })).toBeVisible()
+  await page.goto('/calendar?month=9999-12')
+  await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
+  await expect(button(page, 'Следующий месяц')).toBeDisabled()
+  await expect(button(page, 'Предыдущий месяц')).toBeEnabled()
+  await page.screenshot({ path: testInfo.outputPath('calendar-empty-bound-390.png') })
+})

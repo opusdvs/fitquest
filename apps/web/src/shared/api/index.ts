@@ -11,6 +11,7 @@ export type WorkoutExercise = components['schemas']['WorkoutExercise']
 export type WorkoutSet = components['schemas']['WorkoutSet']
 export type WorkoutSummary = components['schemas']['WorkoutSummary']
 export type WorkoutHistory = components['schemas']['WorkoutHistory']
+export type CalendarMonth = components['schemas']['CalendarMonth']
 export type CreateWorkoutInput = components['schemas']['CreateWorkoutInput']
 export type ReplaceWorkoutInput = components['schemas']['ReplaceWorkoutInput']
 
@@ -76,6 +77,10 @@ export const exerciseApi = {
 }
 
 export const workoutApi = {
+  getCalendarMonth: (month: string, token: string, signal?: AbortSignal) =>
+    send(client.GET('/calendar', {
+      ...bearer(token, signal), params: { query: { month } },
+    }), 200),
   listWorkouts: (cursor: string | undefined, token: string, signal?: AbortSignal) =>
     send(client.GET('/workouts', {
       ...bearer(token, signal),
