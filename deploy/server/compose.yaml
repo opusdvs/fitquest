@@ -3,8 +3,15 @@ name: fitquest-deploy
 x-database-url: &database-url
   postgres://fitquest:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fitquest?sslmode=disable&connect_timeout=5
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
+    logging: *logging
     image: postgres:18.7-trixie
     environment:
       POSTGRES_DB: fitquest
@@ -22,6 +29,7 @@ services:
     restart: unless-stopped
 
   migrate:
+    logging: *logging
     image: fitquest-migrate:${FITQUEST_REVISION:?Set FITQUEST_REVISION}
     build:
       context: ../..
@@ -38,6 +46,7 @@ services:
     restart: "no"
 
   api:
+    logging: *logging
     image: fitquest-api:${FITQUEST_REVISION:?Set FITQUEST_REVISION}
     build:
       context: ../..
@@ -67,6 +76,7 @@ services:
     restart: unless-stopped
 
   caddy:
+    logging: *logging
     image: fitquest-caddy:${FITQUEST_REVISION:?Set FITQUEST_REVISION}
     build:
       context: ../..
