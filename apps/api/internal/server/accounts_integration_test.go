@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
@@ -67,10 +66,7 @@ func setup(t *testing.T) *environment {
 	if err := pool.Ping(t.Context()); err != nil {
 		t.Fatal("test database is unavailable")
 	}
-	spec, err := openapi3.NewLoader().LoadFromFile("../../../../contracts/openapi/fitquest.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	spec := loadContract(t)
 	routes, err := legacy.NewRouter(spec)
 	if err != nil {
 		t.Fatal(err)

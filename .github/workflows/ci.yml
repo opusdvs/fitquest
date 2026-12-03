@@ -20,8 +20,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: make check
-      - run: make test-integration
+      - run: make check test-contract
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
