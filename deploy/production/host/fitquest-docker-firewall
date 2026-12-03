@@ -1,0 +1,52 @@
+#!/bin/bash
+# Restrict ingress before Docker's own forwarding rules. DOCKER-USER is
+# evaluated after DNAT; match the original published address and TCP port.
+set -euo pipefail
+exec 9>/run/lock/fitquest-docker-firewall.lock
+flock -x 9
+
+ensure_top_jump() {
+  local ipt="$1" source="$2" target="$3" first
+  first=$("$ipt" -w -S "$source" | awk '/^-A / && !seen++ { print }')
+  if [[ "$first" != "-A $source -j $target" ]]; then
+    "$ipt" -w -I "$source" 1 -j "$target"
+  fi
+  # Remove duplicate exact jumps (if any) from the end, preserving the first.
+  local -a positions
+  mapfile -t positions < <("$ipt" -w -S "$source" | awk -v chain="$source" -v target="$target" '/^-A / { n++; if ($0 == "-A " chain " -j " target) print n }')
+  for ((i=${#positions[@]}-1; i>0; i--)); do
+    "$ipt" -w -D "$source" "${positions[i]}"
+  done
+}
+
+apply_policy() {
+  local ipt="$1" restore="$2"
+  "$ipt" -w -S DOCKER-USER >/dev/null 2>&1 || "$ipt" -w -N DOCKER-USER
+  "$restore" -w --noflush
+  ensure_top_jump "$ipt" DOCKER-USER FITQUEST-INGRESS
+  ensure_top_jump "$ipt" FORWARD DOCKER-USER
+}
+
+apply_policy /usr/sbin/iptables /usr/sbin/iptables-restore <<'RULES'
+*filter
+:FITQUEST-INGRESS - [0:0]
+-F FITQUEST-INGRESS
+-A FITQUEST-INGRESS -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+-A FITQUEST-INGRESS -i eth0 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 80 -j RETURN
+-A FITQUEST-INGRESS -i eth0 -s 72.56.118.96/32 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 443 -j RETURN
+-A FITQUEST-INGRESS -i eth0 -j DROP
+-A FITQUEST-INGRESS -i eth1 -j DROP
+-A FITQUEST-INGRESS -j RETURN
+COMMIT
+RULES
+
+apply_policy /usr/sbin/ip6tables /usr/sbin/ip6tables-restore <<'RULES'
+*filter
+:FITQUEST-INGRESS - [0:0]
+-F FITQUEST-INGRESS
+-A FITQUEST-INGRESS -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+-A FITQUEST-INGRESS -i eth0 -j DROP
+-A FITQUEST-INGRESS -i eth1 -j DROP
+-A FITQUEST-INGRESS -j RETURN
+COMMIT
+RULES
