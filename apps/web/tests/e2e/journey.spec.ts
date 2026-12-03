@@ -17,6 +17,8 @@ async function registerAndSignIn(page: Page, fromLogin = false) {
   const email = `fitquest-${randomUUID()}@example.test`
   if (fromLogin) await nav(page, 'Создать аккаунт').click()
   else await page.goto('/register')
+  await expect(page).toHaveURL(/\/register$/)
+  await expect(page.getByRole('heading', { name: 'Регистрация', exact: true })).toBeVisible()
   async function fillCredentials() {
     await page.getByLabel('Электронная почта', { exact: true }).fill(email)
     await page.getByLabel('Пароль', { exact: true }).fill(password)
