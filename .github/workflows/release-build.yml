@@ -1,0 +1,45 @@
+name: Release Docker Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z)
+        required: true
+        type: string
+      expected_sha:
+        description: Full verified commit SHA of the release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Require workflow from main
+        run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test release validation gates
+        run: ./scripts/test-release-build.sh
+      - name: Build and verify release images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: ./scripts/build-release-images.sh "$RELEASE_TAG" "$EXPECTED_SHA" "$RUNNER_TEMP/fitquest-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitquest-release-images-${{ inputs.tag }}-${{ inputs.expected_sha }}
+          path: ${{ runner.temp }}/fitquest-release/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
