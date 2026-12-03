@@ -1,0 +1,90 @@
+.fq-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--fq-space-inline-standard);
+  min-block-size: var(--fq-size-control-min);
+  padding: var(--fq-space-inline-standard);
+  border-radius: var(--fq-radius-control);
+  font-size: var(--fq-type-label-message-size);
+  font-weight: var(--fq-type-label-message-weight);
+  line-height: var(--fq-type-label-message-line-height);
+}
+
+.fq-notice > :first-child,
+.fq-content-state__icon {
+  flex: none;
+}
+
+.fq-notice[data-tone="success"] {
+  color: var(--fq-color-status-success-text);
+  background: var(--fq-color-status-success-bg);
+}
+
+.fq-notice[data-tone="error"] {
+  border: var(--fq-border-width-default) solid
+    var(--fq-color-status-error-border);
+  color: var(--fq-color-status-error-text);
+  background: var(--fq-color-status-error-bg);
+}
+
+.fq-notice__message,
+.fq-content-state {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.fq-content-state {
+  display: grid;
+  gap: var(--fq-space-inline-standard);
+  padding: var(--fq-space-card-inset);
+  border: var(--fq-border-width-default) solid var(--fq-color-border-surface);
+  border-radius: var(--fq-radius-surface);
+  background: var(--fq-color-bg-surface);
+  color: var(--fq-color-text-primary);
+}
+
+.fq-content-state__status {
+  display: grid;
+  gap: var(--fq-space-inline-standard);
+}
+
+.fq-content-state__title {
+  display: flex;
+  align-items: center;
+  gap: var(--fq-space-inline-standard);
+  margin: 0;
+  font-size: var(--fq-type-label-action-size);
+  font-weight: var(--fq-type-label-action-weight);
+  line-height: var(--fq-type-label-action-line-height);
+}
+
+.fq-content-state__message {
+  margin: 0;
+  color: var(--fq-color-text-secondary);
+  font-size: var(--fq-type-label-message-size);
+  font-weight: var(--fq-type-label-message-weight);
+  line-height: var(--fq-type-label-message-line-height);
+}
+
+.fq-content-state__action {
+  justify-self: start;
+  max-inline-size: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fq-content-state[data-state="loading"] .fq-content-state__icon {
+    animation: fq-content-state-spin 1s linear infinite;
+  }
+}
+
+@keyframes fq-content-state-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (forced-colors: active) {
+  .fq-notice[data-tone="success"] {
+    border: var(--fq-border-width-default) solid CanvasText;
+  }
+}

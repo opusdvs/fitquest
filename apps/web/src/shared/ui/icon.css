@@ -1,0 +1,81 @@
+.fq-icon {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--fq-size-icon-standard);
+  block-size: var(--fq-size-icon-standard);
+  background-color: currentColor;
+  mask: var(--icon-image) center / contain no-repeat;
+  forced-color-adjust: none;
+}
+
+.fq-icon[data-size='small'] {
+  inline-size: var(--fq-size-icon-small);
+  block-size: var(--fq-size-icon-small);
+}
+
+.fq-icon[data-size='status'] {
+  inline-size: var(--fq-size-icon-status);
+  block-size: var(--fq-size-icon-status);
+}
+
+@media (forced-colors: active) {
+  .fq-icon {
+    background-color: CanvasText;
+  }
+
+  :disabled .fq-icon {
+    background-color: GrayText;
+  }
+}
+
+.fq-icon[data-icon='arrow-right'] {
+  --icon-image: url('../../../assets/icons/arrow-right.svg');
+}
+
+.fq-icon[data-icon='calendar-days'] {
+  --icon-image: url('../../../assets/icons/calendar-days.svg');
+}
+
+.fq-icon[data-icon='check'] {
+  --icon-image: url('../../../assets/icons/check.svg');
+}
+
+.fq-icon[data-icon='chevron-down'] {
+  --icon-image: url('../../../assets/icons/chevron-down.svg');
+}
+
+.fq-icon[data-icon='chevron-left'] {
+  --icon-image: url('../../../assets/icons/chevron-left.svg');
+}
+
+.fq-icon[data-icon='chevron-right'] {
+  --icon-image: url('../../../assets/icons/chevron-right.svg');
+}
+
+.fq-icon[data-icon='circle-alert'] {
+  --icon-image: url('../../../assets/icons/circle-alert.svg');
+}
+
+.fq-icon[data-icon='circle-check'] {
+  --icon-image: url('../../../assets/icons/circle-check.svg');
+}
+
+.fq-icon[data-icon='dumbbell'] {
+  --icon-image: url('../../../assets/icons/dumbbell.svg');
+}
+
+.fq-icon[data-icon='history'] {
+  --icon-image: url('../../../assets/icons/history.svg');
+}
+
+.fq-icon[data-icon='loader-circle'] {
+  --icon-image: url('../../../assets/icons/loader-circle.svg');
+}
+
+.fq-icon[data-icon='user-round'] {
+  --icon-image: url('../../../assets/icons/user-round.svg');
+}
+
+.fq-icon[data-icon='trash-2'] {
+  --icon-image: url('../../../assets/icons/trash-2.svg');
+}

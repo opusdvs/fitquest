@@ -1,0 +1,97 @@
+.fq-app-navigation {
+  display: grid;
+  min-block-size: 100dvh;
+  grid-template: auto 1fr auto / minmax(0, 1fr);
+  align-items: start;
+}
+
+.fq-app-navigation__header,
+.fq-app-navigation__bottom {
+  position: sticky;
+  z-index: 1;
+  background: var(--fq-color-bg-surface);
+}
+
+.fq-app-navigation__header {
+  inset-block-start: 0;
+  border-block-end: var(--fq-border-width-default) solid var(--fq-color-border-surface);
+}
+
+.fq-app-navigation__header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--fq-space-inline-standard);
+  min-block-size: calc(var(--fq-size-navigation-header) - var(--fq-border-width-default));
+  padding-inline: var(--fq-space-page-default);
+}
+
+.fq-app-navigation__brand {
+  font-size: var(--fq-type-brand-default-size);
+  font-weight: var(--fq-type-brand-default-weight);
+  line-height: var(--fq-type-brand-default-line-height);
+}
+
+.fq-app-navigation__top,
+.fq-app-navigation__bottom ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fq-app-navigation__top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--fq-space-inline-standard);
+}
+
+.fq-app-navigation__top li:not([data-section='profile']),
+.fq-app-navigation__bottom [data-section='profile'] {
+  display: none;
+}
+
+.fq-app-navigation__bottom {
+  inset-block-end: 0;
+  padding: var(--fq-space-inline-tight);
+  padding-block-end: max(var(--fq-space-inline-tight), env(safe-area-inset-bottom));
+  border-block-start: var(--fq-border-width-default) solid var(--fq-color-border-surface);
+}
+
+.fq-app-navigation__bottom ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--fq-space-inline-standard);
+  min-block-size: calc(
+    var(--fq-size-navigation-bottom) - 2 * var(--fq-space-inline-tight) -
+    var(--fq-border-width-default)
+  );
+}
+
+.fq-app-navigation :focus-visible {
+  scroll-margin-block:
+    calc(var(--fq-size-navigation-header) + var(--fq-space-inline-standard))
+    calc(var(--fq-size-navigation-bottom) + var(--fq-space-inline-standard));
+}
+
+@media (width < 360px) {
+  .fq-app-navigation__header-inner {
+    padding-inline: var(--fq-space-page-compact);
+  }
+}
+
+@media (min-width: 1024px) {
+  .fq-app-navigation {
+    grid-template-rows: auto 1fr;
+  }
+
+  .fq-app-navigation__top li:not([data-section='profile']) {
+    display: list-item;
+  }
+
+  .fq-app-navigation__bottom {
+    display: none;
+  }
+}

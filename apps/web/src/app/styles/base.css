@@ -1,0 +1,43 @@
+@import './tokens.css';
+
+@font-face {
+  font-family: Inter;
+  src: url('./fonts/InterVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  color: var(--fq-color-text-primary);
+  background: var(--fq-color-bg-page);
+  font-family: var(--fq-type-font-family);
+  font-size: 100%;
+  line-height: var(--fq-type-body-default-line-height);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+:where(button, input, select) {
+  font: inherit;
+}
+
+:where(button, input, select, a):focus-visible {
+  outline: var(--fq-border-width-focus) solid var(--fq-color-focus-ring);
+  outline-offset: var(--fq-border-focus-offset);
+}
+
+@media (forced-colors: active) {
+  :where(button, input, select, a):focus-visible {
+    outline-color: Highlight;
+  }
+}
