@@ -6,3 +6,5 @@ dist/
 deploy/compose/.env
 
 deploy/server/.env
+
+deploy/production/.env

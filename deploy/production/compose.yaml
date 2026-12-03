@@ -1,0 +1,124 @@
+name: fitquest-prod
+
+x-database-url: &database-url
+  postgres://fitquest:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fitquest?sslmode=disable&connect_timeout=5
+
+x-release-labels: &release-labels
+  org.fitquest.release.tag: ${FITQUEST_RELEASE_TAG:?Set FITQUEST_RELEASE_TAG}
+  org.fitquest.release.revision: ${FITQUEST_REVISION:?Set FITQUEST_REVISION}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    logging: *logging
+    image: ${FITQUEST_POSTGRES_IMAGE:?Set FITQUEST_POSTGRES_IMAGE}
+    platform: linux/amd64
+    # Do not persist constraint DETAIL, SQL statements or bind values
+    # from failed requests (they can contain personal data or secrets).
+    command:
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+      - -c
+      - log_min_error_statement=panic
+    environment:
+      POSTGRES_DB: fitquest
+      POSTGRES_USER: fitquest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    networks:
+      - database
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fitquest", "-d", "fitquest"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    logging: *logging
+    image: ${FITQUEST_MIGRATE_IMAGE:?Set FITQUEST_MIGRATE_IMAGE}
+    platform: linux/amd64
+    labels: *release-labels
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: *database-url
+    networks:
+      - database
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    logging: *logging
+    image: ${FITQUEST_API_IMAGE:?Set FITQUEST_API_IMAGE}
+    platform: linux/amd64
+    labels: *release-labels
+    environment:
+      FITQUEST_ENV: production
+      HTTP_ADDR: 0.0.0.0:8080
+      DATABASE_URL: *database-url
+      PUBLIC_ORIGIN: https://${FITQUEST_DOMAIN:?Set FITQUEST_DOMAIN}
+      AUTH_JWT_KEY: ${AUTH_JWT_KEY:?Set AUTH_JWT_KEY}
+      TRUSTED_PROXY_CIDRS: ${FITQUEST_CADDY_IP:?Set FITQUEST_CADDY_IP}/32
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks:
+      - edge
+      - database
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "2", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  caddy:
+    logging: *logging
+    image: ${FITQUEST_CADDY_IMAGE:?Set FITQUEST_CADDY_IMAGE}
+    platform: linux/amd64
+    labels: *release-labels
+    environment:
+      FITQUEST_DOMAIN: ${FITQUEST_DOMAIN:?Set FITQUEST_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      edge:
+        ipv4_address: ${FITQUEST_CADDY_IP:?Set FITQUEST_CADDY_IP}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${FITQUEST_EDGE_SUBNET:?Set FITQUEST_EDGE_SUBNET}
+          ip_range: ${FITQUEST_EDGE_DYNAMIC_RANGE:?Set FITQUEST_EDGE_DYNAMIC_RANGE}
+  database:
+    internal: true
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
