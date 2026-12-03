@@ -22,12 +22,12 @@ repo=${GH_REPO:?Set GH_REPO to the repository owning the verified build}
 [[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid GitHub repository"
 registry="ghcr.io/${repo,,}"
 ghcr_user=${GHCR_USER:?Set GHCR_USER to the authenticated GitHub actor}
-[[ $ghcr_user =~ ^[A-Za-z0-9-]+(\[bot\])?$ && ${GH_TOKEN:-} =~ ^[A-Za-z0-9_-]+$ ]] ||
+[[ $ghcr_user =~ ^[A-Za-z0-9-]+(\[bot\])?$ && -n ${GH_TOKEN:-} ]] ||
   die "Expected GitHub actor and token for registry preflight"
 services=(api migrate caddy)
 
 cd "$(dirname "$0")/.."
-for tool in git gh jq docker python3 sha256sum curl; do
+for tool in git gh jq docker python3 sha256sum curl base64; do
   command -v "$tool" >/dev/null || die "Missing required tool: $tool"
 done
 
@@ -183,11 +183,13 @@ verify_image() {
 # Keep credentials out of curl command arguments and distinguish an explicit
 # registry 404 from authorization or network failures.
 remote_digest() {
-  local image=$1 namespace=${1#ghcr.io/} token_response token status digest calculated
+  local image=$1 namespace=${1#ghcr.io/} token_response token status digest calculated basic_auth
   namespace=${namespace%:*}
+  # Encode the opaque credential rather than assuming a GitHub token format.
+  basic_auth=$(printf '%s:%s' "$ghcr_user" "$GH_TOKEN" | base64 -w0)
   token_response=$(
-    printf 'user = "%s:%s"\n' "$ghcr_user" "$GH_TOKEN" |
-      curl -q --config - --basic --silent --show-error --fail --max-time 30 --get \
+    printf 'header = "Authorization: Basic %s"\n' "$basic_auth" |
+      curl -q --config - --silent --show-error --fail --max-time 30 --get \
         --data-urlencode 'service=ghcr.io' \
         --data-urlencode "scope=repository:$namespace:pull,push" https://ghcr.io/token
   ) || die "Cannot obtain registry token: $image"

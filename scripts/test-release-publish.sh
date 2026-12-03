@@ -19,7 +19,7 @@ sha=$(git -C "$work/fixture" rev-parse HEAD)
 git clone -q --bare "$work/fixture" "$work/remote.git"
 git -C "$work/fixture" remote add origin "$work/remote.git"
 export PATH="$work/bin:$PATH" GH_REPO=example/fixture TEST_WORK="$work" TEST_SHA="$sha"
-export GHCR_USER=fixture GH_TOKEN=fixture_token
+export GHCR_USER=fixture GH_TOKEN=fixture.jwt-token.opaque
 script="$work/fixture/scripts/publish-release-images.sh"
 
 cat > "$work/bin/gh" <<'PY'
@@ -180,7 +180,9 @@ args = sys.argv[1:]
 state = json.loads((work / "docker-state.json").read_text())
 config = sys.stdin.read()
 if args[-1] == "https://ghcr.io/token":
-    assert config == 'user = "fixture:fixture_token"\n'
+    import base64
+    auth = base64.b64encode(b"fixture:fixture.jwt-token.opaque").decode()
+    assert config == f'header = "Authorization: Basic {auth}"\n'
     scope = next(arg for arg in args if arg.startswith("scope=repository:"))
     service = scope.split(":")[1].rsplit("-", 1)[1]
     assert scope.endswith(":pull,push")
