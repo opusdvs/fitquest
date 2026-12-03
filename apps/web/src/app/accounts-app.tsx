@@ -146,9 +146,24 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
   const previousLocation = useRef(location.pathname)
 
   useEffect(() => {
+    const path = location.pathname.replace(/\/+$/, '').toLowerCase() || '/'
+    const title = path === '/login' ? 'Вход'
+      : path === '/register' ? 'Регистрация'
+      : path === '/profile' ? 'Профиль'
+      : path === '/exercises' ? 'Упражнения'
+      : path === '/calendar' ? 'Календарь'
+      : path === '/workouts' ? 'История'
+      : path === '/workouts/new' ? 'Новая тренировка'
+      : /^\/workouts\/[^/]+\/edit$/.test(path) ? 'Редактировать тренировку'
+      : /^\/workouts\/[^/]+$/.test(path) ? 'Тренировка'
+      : path === '/' ? undefined : 'Страница не найдена'
+    document.title = title ? `${title} — FitQuest` : 'FitQuest'
+  }, [location.pathname])
+
+  useEffect(() => {
     if (previousLocation.current === location.pathname) return
     previousLocation.current = location.pathname
-    const heading = document.querySelector<HTMLElement>('main h1')
+    const heading = document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('main')
     if (heading) {
       heading.tabIndex = -1
       heading.focus()

@@ -168,6 +168,26 @@ describe('workout details and deletion', () => {
     expect((await screen.findAllByLabelText('Повторения'))[0]).toHaveProperty('value', '12')
   })
 
+  it.each([true, false])('preserves focus across a fresh edit read without stealing outside focus (%s)', async focusLoadingHeading => {
+    let resolveFresh!: (value: Workout) => void
+    const fresh = new Promise<Workout>(resolve => { resolveFresh = resolve })
+    const outside = document.createElement('button')
+    outside.textContent = 'Другое действие'
+    document.body.append(outside)
+    try {
+      pages(`/workouts/${first}/edit`, { getWorkout: vi.fn().mockReturnValue(fresh) })
+      const loadingHeading = await screen.findByRole('heading', { name: 'Редактирование тренировки' })
+      const target = focusLoadingHeading ? loadingHeading : outside
+      target.focus()
+      expect(document.activeElement).toBe(target)
+      resolveFresh(workout)
+      const editorHeading = await screen.findByRole('heading', { name: 'Редактировать тренировку' })
+      expect(document.activeElement).toBe(focusLoadingHeading ? editorHeading : outside)
+    } finally {
+      outside.remove()
+    }
+  })
+
   it('keeps edited draft and announces unavailable record after a background 404', async () => {
     const getWorkout = vi.fn<WorkoutApi['getWorkout']>()
       .mockResolvedValueOnce(workout)

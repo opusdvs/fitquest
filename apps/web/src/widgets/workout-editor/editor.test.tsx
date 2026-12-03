@@ -76,6 +76,21 @@ describe('workout editor', () => {
     expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
   })
 
+  it('provides exercise context and keeps keyboard focus after removal', async () => {
+    setup(workout)
+    const group = screen.getByRole('group', { name: 'Подход 1: Жим гантелей' })
+    expect(within(group).getByLabelText('Вес')).toBeTruthy()
+    const removeSet = within(group).getByRole('button', { name: 'Удалить подход 1' })
+    expect(document.getElementById(removeSet.getAttribute('aria-describedby') ?? '')?.textContent).toBe(exercise.name)
+    removeSet.focus()
+    fireEvent.click(removeSet)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Добавить подход' })))
+    const remove = screen.getByRole('button', { name: 'Удалить упражнение' })
+    remove.focus()
+    fireEvent.click(remove)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Добавить упражнение' })))
+  })
+
   it('preserves exact instant and historical id on unchanged time', async () => {
     const { api, saved } = setup(workout)
     field('Повторения', '12')

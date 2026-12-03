@@ -53,10 +53,14 @@ test-e2e-journey:
 	./scripts/test-e2e.sh journey.spec.ts
 
 test-e2e:
-	@status=0; for suite in accounts exercises workouts calendar journey coordination; do \
+	@status=0; for suite in accounts exercises workouts calendar journey coordination accessibility; do \
 		$(MAKE) test-e2e-$$suite || status=1; \
 	done; exit $$status
 
 .PHONY: test-e2e-coordination
 test-e2e-coordination:
 	./scripts/test-e2e.sh coordination.spec.ts
+
+.PHONY: test-e2e-accessibility
+test-e2e-accessibility:
+	./scripts/test-e2e.sh accessibility.spec.ts

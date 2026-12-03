@@ -279,14 +279,14 @@ function WorkoutDetails({ api, timeZone, id }: Props & { id: string }) {
 
   return <section className="workout-page workout-details" data-delete-state={deleteState}>
     <Button className="workout-back-action" tone="text" onClick={() => void navigate(back)}>Назад</Button>
+    <header className="workout-page-header">
+      <h1>Тренировка</h1>
+      {!missing && workout && start && <Button tone="secondary" className="workout-edit-action"
+        onClick={() => void navigate(`/workouts/${id}/edit`, { state: { from: back } satisfies ReturnState })}>Редактировать</Button>}
+    </header>
     {missing ? <MissingWorkout /> : !workout || !start
       ? <WorkoutReadState error={query.error} retry={() => void query.refetch()} />
       : <>
-        <header className="workout-page-header">
-          <h1>Тренировка</h1>
-          <Button tone="secondary" className="workout-edit-action"
-            onClick={() => void navigate(`/workouts/${id}/edit`, { state: { from: back } satisfies ReturnState })}>Редактировать</Button>
-        </header>
         <h2 className="workout-start"><time dateTime={workout.startedAt}>{start.date}, {start.weekday} · {start.time}</time></h2>
         <p className="workout-time-zone">{timeZone}</p>
         {query.isRefetchError && deleteState === 'closed' && <ContentState state="refresh-error" title="Не удалось обновить тренировку"
@@ -345,12 +345,15 @@ function WorkoutEdit({ id, api, exerciseApi, timeZone }: EditorProps & { id: str
   const navigate = useNavigate()
   const valid = uuidPattern.test(id)
   const query = useWorkout(api, id, valid)
-  const [loaded, setLoaded] = useState<Workout>()
+  const [loaded, setLoaded] = useState<{ workout: Workout; restoreFocus: boolean }>()
+  const loadingRegion = useRef<HTMLElement>(null)
   useEffect(() => {
     // Do not initialize a draft from a cached snapshot. A fresh response may
     // include an edit made in a different tab since the detail screen opened.
     if (!loaded && query.isFetchedAfterMount && query.isSuccess && !query.isFetching && query.data) {
-      setLoaded(query.data)
+      // Transfer focus only if the loading view currently owns it. The editor
+      // replaces that view; without a handoff the browser focuses the body.
+      setLoaded({ workout: query.data, restoreFocus: loadingRegion.current?.contains(document.activeElement) ?? false })
     }
   }, [loaded, query.isFetchedAfterMount, query.isSuccess, query.isFetching, query.data])
   const from = returnFrom(location.state)
@@ -363,20 +366,21 @@ function WorkoutEdit({ id, api, exerciseApi, timeZone }: EditorProps & { id: str
     void navigate(details, { replace: true, state: { from } satisfies ReturnState })
   }
 
-  if (!valid || (!loaded && query.isFetchedAfterMount && isMissing(query.error))) {
-    return <section className="workout-page"><MissingWorkout /></section>
-  }
-  if (!loaded) return <section className="workout-page">
-    <h1>Редактирование тренировки</h1>
-    <WorkoutReadState error={query.isFetchedAfterMount && !query.isFetching ? query.error : undefined} retry={() => void query.refetch()} />
-    <Button tone="text" onClick={onCancel}>Назад</Button>
+  if (!loaded) return <section className="workout-page" ref={loadingRegion}>
+    <h1 tabIndex={-1}>Редактирование тренировки</h1>
+    {!valid || (query.isFetchedAfterMount && isMissing(query.error))
+      ? <MissingWorkout />
+      : <>
+        <WorkoutReadState error={query.isFetchedAfterMount && !query.isFetching ? query.error : undefined} retry={() => void query.refetch()} />
+        <Button tone="text" onClick={onCancel}>Назад</Button>
+      </>}
   </section>
   // A background read must never throw away an already-open draft.
   return <>
     {isMissing(query.error) && <Notice className="workout-edit-unavailable" tone="error" role="alert">
       Тренировка больше недоступна. Ваш черновик сохранён; сохранить изменения в этой записи не получится.
     </Notice>}
-    <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone={timeZone} workout={loaded}
-      onSaved={onSaved} onCancel={onCancel} />
+    <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone={timeZone} workout={loaded.workout}
+      focusHeadingOnMount={loaded.restoreFocus} onSaved={onSaved} onCancel={onCancel} />
   </>
 }
