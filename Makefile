@@ -43,3 +43,7 @@ test-e2e-exercises:
 
 test-e2e-workouts:
 	./scripts/test-e2e-accounts.sh workouts.spec.ts
+
+.PHONY: test-e2e-calendar
+test-e2e-calendar:
+	./scripts/test-e2e-accounts.sh calendar.spec.ts

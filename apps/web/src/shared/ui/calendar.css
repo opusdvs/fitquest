@@ -61,6 +61,10 @@
   background: var(--day-background);
 }
 
+.fq-calendar-day[aria-pressed='true']:focus-visible .fq-calendar-day__face {
+  box-shadow: inset 0 0 0 calc(2 * var(--fq-border-width-focus)) var(--fq-color-bg-surface);
+}
+
 .fq-calendar-day__record {
   inline-size: var(--fq-size-calendar-dot);
   block-size: var(--fq-size-calendar-dot);
@@ -85,6 +89,9 @@
 }
 
 @media (forced-colors: active) {
+  .fq-calendar-day[aria-pressed='true']:focus-visible {
+    outline-color: HighlightText;
+  }
   .fq-calendar-day[aria-pressed='true'] .fq-calendar-day__face {
     border-color: Highlight;
     background: Highlight;

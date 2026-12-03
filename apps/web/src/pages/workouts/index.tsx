@@ -2,8 +2,9 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { exerciseTypeLabels, type ExerciseApi } from '../../entities/exercise'
-import { historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type WorkoutApi } from '../../entities/workout'
+import { calendarQueryKey, historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout, type WorkoutSet } from '../../shared/api'
+import { formatWorkoutTime } from '../../shared/lib/workout-time'
 import { Button, Card, ContentState, Dialog, ListRow, Notice } from '../../shared/ui'
 import { WorkoutEditor } from '../../widgets/workout-editor'
 import './styles.css'
@@ -11,7 +12,6 @@ import './styles.css'
 type Props = { api: WorkoutApi; timeZone: string }
 type EditorProps = Props & { exerciseApi: ExerciseApi }
 
-const calendarKey = ['calendar'] as const
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type HistoryView = { scroll: number; selected: string }
 type ReturnState = { from?: string; deleted?: boolean }
@@ -23,7 +23,7 @@ function formatStart(startedAt: string, timeZone: string) {
   const yearFormat = new Intl.DateTimeFormat('ru-RU', { year: 'numeric', timeZone })
   const year = yearFormat.format(instant)
   const date = year === yearFormat.format(new Date()) ? localDate : `${localDate} ${year}`
-  const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(instant)
+  const time = formatWorkoutTime(startedAt, timeZone)
   return { date, weekday, time }
 }
 
@@ -54,11 +54,14 @@ function abortError(error: unknown): boolean {
 }
 
 async function refreshLists(client: QueryClient) {
-  await client.cancelQueries({ queryKey: workoutHistoryQueryKey })
+  await Promise.all([
+    client.cancelQueries({ queryKey: workoutHistoryQueryKey }),
+    client.cancelQueries({ queryKey: calendarQueryKey }),
+  ])
   client.removeQueries({ queryKey: historyViewQueryKey })
   await Promise.all([
     client.resetQueries({ queryKey: workoutHistoryQueryKey }),
-    client.invalidateQueries({ queryKey: calendarKey }),
+    client.invalidateQueries({ queryKey: calendarQueryKey }),
   ])
 }
 

@@ -4,11 +4,12 @@ import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes, use
 import { profileQueryKey } from '../entities/profile'
 import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
+import { CalendarPage } from '../pages/calendar'
 import { ExercisesPage } from '../pages/exercises'
 import { WorkoutHistoryPage, WorkoutDetailsPage, NewWorkoutPage, EditWorkoutPage } from '../pages/workouts'
-import { historyViewQueryKey, type WorkoutApi } from '../entities/workout'
+import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, type CalendarApi, type WorkoutApi } from '../entities/workout'
 import type { ExerciseApi } from '../entities/exercise'
-import { accountApi, exerciseApi, workoutApi } from '../shared/api'
+import { accountApi, exerciseApi, workoutApi, type Profile } from '../shared/api'
 import { createSessionController, type SessionTransport } from '../shared/api/session'
 import { createBrowserCoordination } from '../shared/api/session-coordination'
 import { Button, ContentState } from '../shared/ui'
@@ -28,8 +29,9 @@ export function createAccountsRuntime(
 ) {
   const createQueryClient = () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    // History position only lives in this session's cache.
+    // List return positions only live in this session's cache.
     client.setQueryDefaults(historyViewQueryKey, { gcTime: Infinity })
+    client.setQueryDefaults(calendarViewQueryKey, { gcTime: Infinity })
     return client
   }
   let queryClient = createQueryClient()
@@ -41,7 +43,14 @@ export function createAccountsRuntime(
 
   session.subscribe(() => {
     const { state, profile } = session.getSnapshot()
-    if (state === 'authenticated' && profile) queryClient.setQueryData(profileQueryKey, profile)
+    if (state === 'authenticated' && profile) {
+      const previous = queryClient.getQueryData<Profile>(profileQueryKey)
+      if (previous && previous.timeZone !== profile.timeZone) {
+        void queryClient.cancelQueries({ queryKey: calendarQueryKey })
+        void queryClient.invalidateQueries({ queryKey: calendarQueryKey, refetchType: 'none' })
+      }
+      queryClient.setQueryData(profileQueryKey, profile)
+    }
   })
 
   const exercises: ExerciseApi = {
@@ -65,7 +74,18 @@ export function createAccountsRuntime(
       workoutApi.deleteWorkout(id, token, signal)),
   }
 
-  return { session, exercises, workouts, getQueryClient: () => queryClient }
+  const calendar: CalendarApi = {
+    getCalendarMonth: async (month, signal) => {
+      const result = await session.authorized((token, requestSignal) =>
+        workoutApi.getCalendarMonth(month, token, requestSignal), signal)
+      if (result.timeZone !== session.getSnapshot().profile?.timeZone && !signal?.aborted) {
+        await session.recheck()
+      }
+      return result
+    },
+  }
+
+  return { session, exercises, workouts, calendar, getQueryClient: () => queryClient }
 }
 
 type Runtime = ReturnType<typeof createAccountsRuntime>
@@ -209,6 +229,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
                 }
               />
               <Route path="/exercises" element={<ExercisesPage api={runtime.exercises} />} />
+              <Route path="/calendar" element={<CalendarPage api={runtime.calendar} timeZone={profile.timeZone} />} />
               <Route path="/workouts" element={<WorkoutHistoryPage api={runtime.workouts} timeZone={profile.timeZone} />} />
               <Route path="/workouts/new" element={<NewWorkoutPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
               <Route path="/workouts/:workoutId" element={<WorkoutDetailsPage api={runtime.workouts} timeZone={profile.timeZone} />} />
