@@ -4,7 +4,8 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 import { profileQueryKey } from '../entities/profile'
 import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
-import { accountApi } from '../shared/api'
+import { ExercisesPage } from '../pages/exercises'
+import { accountApi, exerciseApi } from '../shared/api'
 import { createSessionController, type SessionTransport } from '../shared/api/session'
 import { createBrowserCoordination } from '../shared/api/session-coordination'
 import { Button, ContentState } from '../shared/ui'
@@ -170,6 +171,16 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
                   />
                 }
               />
+              <Route path="/exercises" element={
+                <ExercisesPage api={{
+                  listCategories: (signal) => session.authorized((token, requestSignal) =>
+                    exerciseApi.listCategories(token, requestSignal), signal),
+                  listExercises: (categoryId, signal) => session.authorized((token, requestSignal) =>
+                    exerciseApi.listExercises(categoryId, token, requestSignal), signal),
+                  createExercise: (body) => session.authorized((token, signal) =>
+                    exerciseApi.createExercise(body, token, signal)),
+                }} />
+              } />
               <Route path="/workouts" element={<><h1>История тренировок</h1><p>Журнал тренировок готовится к запуску.</p><Link to="/profile">В профиль</Link></>} />
               <Route path="*" element={<><h1>Страница не найдена</h1><Link to="/workouts">В историю</Link></>} />
             </Routes>

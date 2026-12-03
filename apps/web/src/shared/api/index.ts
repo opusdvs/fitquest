@@ -2,6 +2,9 @@ import { createBrowserApiClient, type components } from '@fitquest/api-client'
 
 export type Profile = components['schemas']['Profile']
 export type Credentials = components['schemas']['LoginInput']
+export type ExerciseCategory = components['schemas']['ExerciseCategory']
+export type Exercise = components['schemas']['Exercise']
+export type CreateExerciseInput = components['schemas']['CreateExerciseInput']
 
 export class ApiError extends Error {
   readonly code: string
@@ -50,4 +53,16 @@ export const accountApi = {
     send(client.GET('/profile', bearer(token, signal)), 200),
   updateProfile: (timeZone: string, token: string, signal?: AbortSignal) =>
     send(client.PATCH('/profile', { ...bearer(token, signal), body: { timeZone } }), 200),
+}
+
+export const exerciseApi = {
+  listCategories: (token: string, signal?: AbortSignal) =>
+    send(client.GET('/exercise-categories', bearer(token, signal)), 200),
+  listExercises: (categoryId: string | undefined, token: string, signal?: AbortSignal) =>
+    send(client.GET('/exercises', {
+      ...bearer(token, signal),
+      params: { query: categoryId === undefined ? {} : { categoryId } },
+    }), 200),
+  createExercise: (body: CreateExerciseInput, token: string, signal?: AbortSignal) =>
+    send(client.POST('/exercises', { ...bearer(token, signal), body }), 201),
 }
