@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
 
 const password = 'FitQuest test account password'
-const date = '2026-10-20'
+const workoutDate = '2026-10-20'
+const month = workoutDate.slice(0, 7)
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true })
@@ -12,15 +13,20 @@ function nav(page: Page, name: string) {
   return page.getByRole('link', { name, exact: true }).filter({ visible: true })
 }
 
-async function registerAndSignIn(page: Page) {
+async function registerAndSignIn(page: Page, fromLogin = false) {
   const email = `fitquest-${randomUUID()}@example.test`
-  await page.goto('/register')
-  for (const action of ['Зарегистрироваться', 'Войти']) {
+  if (fromLogin) await nav(page, 'Создать аккаунт').click()
+  else await page.goto('/register')
+  async function fillCredentials() {
     await page.getByLabel('Электронная почта', { exact: true }).fill(email)
     await page.getByLabel('Пароль', { exact: true }).fill(password)
-    await button(page, action).click()
-    await expect(page).toHaveURL(action === 'Войти' ? /\/workouts$/ : /\/login$/)
   }
+  await fillCredentials()
+  await button(page, 'Зарегистрироваться').click()
+  await expect(page).toHaveURL(/\/login$/)
+  await fillCredentials()
+  await button(page, 'Войти').click()
+  await expect(page).toHaveURL(/\/workouts$/)
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -34,6 +40,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         if (response.status() >= 400 && !(response.status() === 401 && response.url().endsWith('/auth/refresh'))) {
           errors.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`)
         }
+      })
+      page.on('requestfailed', request => {
+        if (request.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(`${request.method()} ${new URL(request.url()).pathname}: ${request.failure()?.errorText}`)
       })
       page.on('console', message => {
         if (message.type() === 'error' && !/status of 401\b/.test(message.text())) errors.push(message.text())
@@ -60,7 +69,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
       await nav(page, 'История').click()
       await button(page, 'Записать тренировку').click()
-      await page.getByLabel('Дата', { exact: true }).fill(date)
+      await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
       await page.getByLabel('Время', { exact: true }).fill('12:15')
       await button(page, 'Добавить упражнение').click()
       await page.getByText(name, { exact: true }).filter({ visible: true }).click()
@@ -87,7 +96,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await nav(page, 'История').click()
       await page.locator(`a[href="${detailPath}"]`).filter({ visible: true }).click()
       await expect(page).toHaveURL(new RegExp(`${detailPath}$`))
-      await page.clock.setFixedTime(new Date('2026-10-20T12:00:00Z'))
+      await expect(page.getByText(name, { exact: true })).toBeVisible()
+      await expect(page.getByText(/12[,.]345/)).toBeVisible()
+      await page.clock.setFixedTime(new Date(`${workoutDate}T12:00:00Z`))
       await nav(page, 'Календарь').click()
       await page.getByRole('grid').getByRole('button', { name: /20 октября/ }).click()
       const calendarLink = page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')
@@ -99,18 +110,22 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await nav(page, 'Профиль').click()
       await button(page, 'Выйти').click()
       await expect(page).toHaveURL(/\/login$/)
+      await registerAndSignIn(page, true)
+      await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
+      await nav(page, 'Упражнения').click()
+      await expect(page.getByText('Жим гантелей', { exact: true }).filter({ visible: true })).toBeVisible()
+      await expect(page.getByText(name, { exact: true })).toHaveCount(0)
+      await nav(page, 'Календарь').click()
+      await expect(page).toHaveURL(new RegExp(`month=${month}`))
+      await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
+      await nav(page, 'Профиль').click()
+      await button(page, 'Выйти').click()
+      await expect(page).toHaveURL(/\/login$/)
       for (const path of [detailPath, '/exercises', '/calendar', '/profile']) {
         await page.goto(path)
         await expect(page).toHaveURL(/\/login$/)
         await expect(page.getByText(name, { exact: true })).toHaveCount(0)
       }
-      await registerAndSignIn(page)
-      await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
-      await nav(page, 'Упражнения').click()
-      await expect(page.getByText('Жим гантелей', { exact: true }).filter({ visible: true })).toBeVisible()
-      await expect(page.getByText(name, { exact: true })).toHaveCount(0)
-      await page.goto('/calendar?month=2026-10&day=2026-10-20')
-      await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
       expect(errors).toEqual([])
     })
   })
