@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { exerciseScopeLabels, exerciseTypeLabels, useExerciseCategories, useExercises, type ExerciseApi } from '../../entities/exercise'
 import type { Exercise, ExerciseCategory } from '../../shared/api'
 import { Button, ContentState, Dialog, ListRow, Select } from '../../shared/ui'
@@ -20,6 +20,7 @@ export function SelectExercise({ api, onSelect, onClose, renderCreate }: {
 }) {
   const [category, setCategory] = useState<string>()
   const [create, setCreate] = useState(false)
+  const categoryRef = useRef<HTMLSelectElement>(null)
   const categories = useExerciseCategories(api)
   const items = categories.data ?? []
   const validCategory = category && items.some(item => item.id === category) ? category : undefined
@@ -37,8 +38,8 @@ export function SelectExercise({ api, onSelect, onClose, renderCreate }: {
   return (
     <>
       <div className="workout-picker">
-        <Dialog open title="Выбрать упражнение" layout="wide" onClose={onClose}>
-          <Select label="Категория" value={validCategory ?? ''} onChange={event => setCategory(event.target.value || undefined)} disabled={categories.isPending || categories.isError}>
+        <Dialog open title="Выбрать упражнение" layout="wide" onClose={onClose} initialFocusRef={categoryRef}>
+          <Select ref={categoryRef} label="Категория" value={validCategory ?? ''} onChange={event => setCategory(event.target.value || undefined)} disabled={categories.isPending || categories.isError}>
             <option value="">Все категории</option>
             {items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </Select>

@@ -36,6 +36,9 @@
   inset-block-start: var(--fq-space-inline-standard);
   inset-inline-start: var(--fq-space-page-default);
   z-index: 3;
+  display: flex;
+  align-items: center;
+  min-block-size: var(--fq-size-control-min);
   padding: var(--fq-space-inline-standard);
   color: var(--fq-color-text-primary);
   background: var(--fq-color-bg-surface);

@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from 'react'
 import { Icon, NavItem } from '../../shared/ui'
 import './ui.css'
 
@@ -19,6 +19,52 @@ type AppNavigationProps = {
 }
 
 export function AppNavigation({ links, current, children, onNavigate }: AppNavigationProps) {
+  const root = useRef<HTMLDivElement>(null)
+  const header = useRef<HTMLElement>(null)
+  const bottom = useRef<HTMLElement>(null)
+
+  // The navigation can be taller than its default tokens when text is enlarged.
+  useLayoutEffect(() => {
+    const shell = root.current
+    const topBar = header.current
+    const bottomBar = bottom.current
+    if (!shell || !topBar || !bottomBar || typeof ResizeObserver === 'undefined') return
+    function measure() {
+      shell?.style.setProperty('--fq-header-actual', `${topBar?.offsetHeight ?? 0}px`)
+      shell?.style.setProperty('--fq-bottom-actual', `${bottomBar?.offsetHeight ?? 0}px`)
+    }
+    const resize = new ResizeObserver(measure)
+    resize.observe(topBar)
+    resize.observe(bottomBar)
+    measure()
+
+    // Browsers may treat sticky-covered controls as already in view. Recheck
+    // after native focus scrolling to keep the control and its ring visible.
+    let frame = 0
+    function reveal(event: FocusEvent) {
+      const target = event.target
+      if (!(target instanceof HTMLElement) || !target.closest('main') || target.closest('dialog')) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (target !== document.activeElement || !target.matches(':focus-visible')) return
+        const control = target.closest('.fq-field-control, .fq-checkbox') ?? target
+        const rect = control.getBoundingClientRect()
+        const clearance = 4
+        const top = (topBar?.getBoundingClientRect().bottom ?? 0) + clearance
+        const bottom = (bottomBar?.offsetHeight ? bottomBar.getBoundingClientRect().top : window.innerHeight) - clearance
+        if (rect.height > bottom - top) return
+        if (rect.top < top) window.scrollBy(0, rect.top - top)
+        else if (rect.bottom > bottom) window.scrollBy(0, rect.bottom - bottom)
+      })
+    }
+    shell.addEventListener('focusin', reveal)
+    return () => {
+      resize.disconnect()
+      shell.removeEventListener('focusin', reveal)
+      cancelAnimationFrame(frame)
+    }
+  }, [])
+
   function renderItems(placement: 'top' | 'bottom') {
     return sections.map(({ id, label, icon }) => (
       <li key={id} data-section={id}>
@@ -35,8 +81,8 @@ export function AppNavigation({ links, current, children, onNavigate }: AppNavig
   }
 
   return (
-    <div className="fq-app-navigation">
-      <header className="fq-app-navigation__header">
+    <div className="fq-app-navigation" ref={root}>
+      <header className="fq-app-navigation__header" ref={header}>
         <div className="fq-app-navigation__header-inner">
           <span className="fq-app-navigation__brand">FitQuest</span>
           <nav aria-label="Основная навигация">
@@ -45,7 +91,7 @@ export function AppNavigation({ links, current, children, onNavigate }: AppNavig
         </div>
       </header>
       {children}
-      <nav className="fq-app-navigation__bottom" aria-label="Разделы FitQuest">
+      <nav ref={bottom} className="fq-app-navigation__bottom" aria-label="Разделы FitQuest">
         <ul>{renderItems('bottom')}</ul>
       </nav>
     </div>

@@ -2,6 +2,15 @@
 set -eu
 
 cd "$(dirname "$0")/.."
+manual=false
+if [ "${1:-}" = "--manual" ]; then
+  shift
+  if [ "$#" -ne 0 ]; then
+    printf 'Режим --manual не принимает аргументы Playwright.\n' >&2
+    exit 2
+  fi
+  manual=true
+fi
 if [ -n "${FITQUEST_E2E_ARTIFACTS_DIR:-}" ]; then
   mkdir -p "$FITQUEST_E2E_ARTIFACTS_DIR"
   run=$(mktemp -d "$FITQUEST_E2E_ARTIFACTS_DIR/run.XXXXXX")
@@ -91,6 +100,17 @@ wait_for_http "$api_pid" "$api_origin/readyz" "$run/api.log"
 ) >"$run/web.log" 2>&1 &
 web_pid=$!
 wait_for_http "$web_pid" "$web_origin/" "$run/web.log"
+
+if [ "$manual" = true ]; then
+  printf 'Изолированный стенд: %s\n' "$web_origin"
+  printf 'SSH: ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:%s:127.0.0.1:%s <user>@<server>\n' "$web_port" "$web_port"
+  printf 'Откройте URL на клиенте после подключения туннеля. Ctrl+C завершает стенд.\n'
+  while kill -0 "$api_pid" 2>/dev/null && kill -0 "$web_pid" 2>/dev/null; do
+    sleep 2
+  done
+  printf 'Тестовый сервис завершился.\n' >&2
+  exit 1
+fi
 
 FITQUEST_E2E_BASE_URL="$web_origin" FITQUEST_E2E_OUTPUT="$run/playwright" PLAYWRIGHT_HTML_OUTPUT_DIR="$run/report" \
   pnpm --dir apps/web exec playwright test --config playwright.config.ts "$@"

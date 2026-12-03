@@ -27,6 +27,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--fq-space-inline-standard);
 }
+.workout-editor__datetime {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+}
 .workout-editor__set {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
@@ -96,3 +99,12 @@
   gap: var(--fq-space-inline-control);
 }
 .workout-editor__set > .fq-icon-button { align-self: start; }
+
+.workout-editor__sr-context {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
