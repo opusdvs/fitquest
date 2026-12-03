@@ -328,9 +328,9 @@ Release (`fitquest-v0.1.0-images.json`), без замены существую�
 не теги и не локальные ID.
 
 Владелец согласовал публичную видимость всех трёх пакетов. После первой
-публикации GitHub Packages создаёт их приватными; в настройках каждого
-пакета установить Public и проверить связь с репозиторием. Это необратимая
-смена видимости. На доступном Linux-сервере проверить анонимную загрузку
+публикации проверить фактическую видимость и связь с репозиторием.
+Если пакет приватный, владелец устанавливает Public в настройках пакета
+(необратимая смена видимости). На доступном Linux-сервере проверить анонимную загрузку
 из манифеста, не изменяя работающий стек:
 
 ```bash
@@ -344,7 +344,8 @@ work=$(mktemp -d)
   export DOCKER_CONFIG="$work/docker"
   printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
   docker context show
-  jq -e '.images | length == 3' "$work/fitquest-v0.1.0-images.json"
+  jq -e '.tag == "v0.1.0" and .sha == "1961ebff4ee5271c4282f082c349e431a212ae25"
+    and .platform == "linux/amd64" and (.images | length == 3)' "$work/fitquest-v0.1.0-images.json"
   jq -r '.images[] | [.ref, .image_id] | @tsv' "$work/fitquest-v0.1.0-images.json" > "$work/images.tsv"
   while IFS=$'\t' read -r ref id; do
     namespace=${ref#ghcr.io/}
@@ -357,18 +358,72 @@ work=$(mktemp -d)
       https://ghcr.io/token | jq -er '.token')
     printf 'header = "Authorization: Bearer %s"\n' "$token" | \
       curl -q --config - --fail --silent --show-error \
-        --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+        --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
         "https://ghcr.io/v2/$namespace/manifests/$digest" > "$work/registry-manifest.json"
     printf '%s  %s\n' "${digest#sha256:}" "$work/registry-manifest.json" | sha256sum -c -
+    jq -e --arg id "$id" '.config.digest == $id' "$work/registry-manifest.json"
     docker pull --platform linux/amd64 "$ref"
-    docker image inspect "$ref" | jq -e --arg id "$id" --arg ref "$ref" '
-      .[0] | .Id == $id and .Os == "linux" and .Architecture == "amd64"
-        and (.RepoDigests | index($ref) != null)'
+    docker image inspect "$ref" | jq -e --arg id "$id" --arg ref "$ref" --arg digest "$digest" '
+      .[0] | (.Id == $id or (.Id == $digest and .Descriptor.digest == $digest))
+        and .Os == "linux" and .Architecture == "amd64"
+        and (.RepoDigests | index($ref) != null)
+        and .Config.Labels["org.opencontainers.image.version"] == "0.1.0"
+        and .Config.Labels["org.opencontainers.image.revision"] == "1961ebff4ee5271c4282f082c349e431a212ae25"
+        and .Config.Labels["org.opencontainers.image.source"] == "https://github.com/opusdvs/fitquest"'
   done < "$work/images.tsv"
 )
 ```
+
+Для v0.1.0 все три registry manifest — одноархитектурные. Docker Engine
+с containerd image store может показывать manifest digest в поле Id
+вместо config digest; поэтому отдельно сравниваются config.digest из
+проверенного registry manifest и идентификатор исходного образа.
 
 Проверка на доступном сервере не является Production-развёртыванием.
 Статус 8.5 закрывается только после успешной публикации, проверки манифеста,
 публичной загрузки 3/3 образов и фиксации результатов. PostgreSQL
 закрепляется отдельно в 8.6.
+
+### Итоговая приёмка 8.5
+
+3 декабря 2026 года [PR #43](https://github.com/opusdvs/fitquest/pull/43)
+объединён в main. [CI PR #43](https://github.com/opusdvs/fitquest/actions/runs/47137457966):
+checks и e2e успешны. Первый запуск публикации
+[#47139303026](https://github.com/opusdvs/fitquest/actions/runs/47139303026)
+остановился после Docker login, до загрузки образов, из-за избыточной
+проверки формата GitHub Actions token. Устранено в
+[PR #44](https://github.com/opusdvs/fitquest/pull/44): токен является
+непрозрачным значением, добавлена регрессионная проверка, 35/35 тестов,
+независимое AI-ревью без блокирующих замечаний,
+[CI PR #44](https://github.com/opusdvs/fitquest/actions/runs/47139780775)
+успешен.
+
+[Публикация #47140807815](https://github.com/opusdvs/fitquest/actions/runs/47140807815)
+завершилась успешно. Источник — неизменный артефакт 8.4 ID 15732679313;
+SHA выпуска `1961ebff4ee5271c4282f082c349e431a212ae25`. Все три
+образа опубликованы и независимо загружены по digest на чистом runner.
+Манифест [fitquest-v0.1.0-images.json](https://github.com/opusdvs/fitquest/releases/download/v0.1.0/fitquest-v0.1.0-images.json)
+прикреплён к GitHub Release; SHA256 файла
+`e9c6adb4fc1a3333c3a85af77d0d52cb1396268413d00e58c05b2582768794b9`
+подтверждён после скачивания.
+
+| Образ (linux/amd64) | Registry digest |
+| --- | --- |
+| [fitquest-api](https://github.com/opusdvs/fitquest/pkgs/container/fitquest-api) | `sha256:3ee8747341a7c3f00bab082fbe8e4d0876bd13b50f3cde01353c546d710b8627` |
+| [fitquest-migrate](https://github.com/opusdvs/fitquest/pkgs/container/fitquest-migrate) | `sha256:e3fa6bb0db4f581d615dbc208b28638b750481cca4f58abfd33e589054b6d0ab` |
+| [fitquest-caddy](https://github.com/opusdvs/fitquest/pkgs/container/fitquest-caddy) | `sha256:7673ae1f4d75d4c251257567690d090965012b9b82aa4c308a0ca2c12b419649` |
+
+На Linux-сервере разработки, Docker Context default, Docker Engine 29.10.1
+с containerd image store, подтверждены анонимные GET манифестов (HTTP 200,
+3/3), SHA256 registry manifest, равенство config.digest исходному image ID,
+анонимный pull по digest (3/3), платформа, OCI version, revision и source.
+Страницы всех трёх пакетов в репозитории доступны публично (HTTP 200);
+смена видимости не потребовалась. Git-тег подтверждён через origin:
+SHA прежний. Development-стек и Production не изменялись.
+Неблокирующее предупреждение о Node.js 20 для actions v4 сохраняется.
+
+[Повторный запуск #47141571708](https://github.com/opusdvs/fitquest/actions/runs/47141571708)
+успешен: в логе нет повторного push, все три digest совпадают, сравнение
+манифеста прошло побитово; SHA256 и дата изменения release asset
+(15:40:01 UTC) остались прежними. Команда анонимной проверки из документации
+выполнена повторно успешно. Критерии 8.5 выполнены.
