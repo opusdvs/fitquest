@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { appendFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
 
-const password = 'FitQuest test account password'
+const accountsFile = process.env.FITQUEST_E2E_ACCOUNTS_FILE
+
+function recordAccount(record: { email: string, id?: string }) {
+  if (accountsFile) appendFileSync(accountsFile, JSON.stringify(record) + '\n', { mode: 0o600 })
+}
 const workoutDate = '2026-10-20'
 const month = workoutDate.slice(0, 7)
 
@@ -15,6 +20,9 @@ function nav(page: Page, name: string) {
 
 async function registerAndSignIn(page: Page, fromLogin = false) {
   const email = `fitquest-${randomUUID()}@example.test`
+  const password = randomUUID()
+  // Keep an inventory of synthetic accounts even if a registration response is lost.
+  recordAccount({ email })
   if (fromLogin) await nav(page, 'Создать аккаунт').click()
   else await page.goto('/register')
   await expect(page).toHaveURL(/\/register$/)
@@ -24,7 +32,15 @@ async function registerAndSignIn(page: Page, fromLogin = false) {
     await page.getByLabel('Пароль', { exact: true }).fill(password)
   }
   await fillCredentials()
+  const registered = page.waitForResponse(response =>
+    response.request().method() === 'POST' && response.url().endsWith('/api/v1/auth/register'))
   await button(page, 'Зарегистрироваться').click()
+  const response = await registered
+  expect(response.status()).toBe(201)
+  const account = await response.json()
+  expect(account.email).toBe(email)
+  expect(account.id).toMatch(/^[0-9a-f-]{36}$/)
+  recordAccount({ email, id: account.id })
   await expect(page).toHaveURL(/\/login$/)
   await fillCredentials()
   await button(page, 'Войти').click()
@@ -35,7 +51,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   test.describe(`MVP ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport, locale: 'ru-RU', timezoneId: 'America/New_York' })
     test('вход, личное упражнение, смешанная тренировка, история, календарь и выход', async ({ page }, testInfo) => {
-      test.setTimeout(90_000)
+      test.setTimeout(120_000)
+      const target = new URL(testInfo.project.use.baseURL!)
+      if (!['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname)) {
+        expect(target.protocol).toBe('https:')
+        expect(accountsFile, 'Для HTTPS-стенда укажите закрытый файл FITQUEST_E2E_ACCOUNTS_FILE').toBeTruthy()
+      }
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       page.on('response', response => {
@@ -52,9 +73,24 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       async function capture(name: string) {
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
         await page.screenshot({ path: testInfo.outputPath(`${name}.png`) })
+        if (viewport.width === 1440) {
+          for (const [width, height] of [[768, 1024], [1280, 800]]) {
+            await page.setViewportSize({ width, height })
+            await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+            await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`) })
+          }
+          await page.setViewportSize(viewport)
+        }
       }
 
       await registerAndSignIn(page)
+      await nav(page, 'Профиль').click()
+      await page.getByLabel('Часовой пояс', { exact: true }).selectOption('Europe/Vilnius')
+      await button(page, 'Сохранить').click()
+      await expect(page.getByText('Часовой пояс сохранён')).toBeVisible()
+      await page.reload()
+      await expect(page.getByLabel('Часовой пояс', { exact: true })).toHaveValue('Europe/Vilnius')
+      await capture('profile')
       await nav(page, 'Упражнения').click()
       await button(page, 'Создать личное упражнение').click()
       const dialog = page.getByRole('dialog')
@@ -77,16 +113,26 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.getByText(name, { exact: true }).filter({ visible: true }).click()
       await page.getByLabel(/Повторения/).first().fill('12')
       await page.getByLabel(/Вес/).first().fill('12,345')
+      await button(page, 'Добавить подход').click()
+      await page.getByLabel(/Повторения/).nth(1).fill('10')
+      await page.getByLabel(/Вес/).nth(1).fill('20')
       await button(page, 'Добавить упражнение').click()
       await page.getByText('Бег', { exact: true }).filter({ visible: true }).click()
       await page.getByLabel(/Минуты/).first().fill('8')
       await page.getByLabel(/Секунды/).first().fill('30')
       await page.getByLabel(/Дистанция/).first().fill('1,234')
+      await button(page, 'Добавить подход').nth(1).click()
+      await page.getByLabel(/Минуты/).nth(1).fill('2')
+      await page.getByLabel(/Секунды/).nth(1).fill('20')
+      await page.getByLabel(/Дистанция/).nth(1).fill('0,345')
       await capture('editor')
       const saved = page.waitForResponse(response =>
         response.request().method() === 'POST' && response.url().endsWith('/api/v1/workouts'))
       await button(page, 'Сохранить').click()
-      expect((await saved).status()).toBe(201)
+      const created = await saved
+      expect(created.status()).toBe(201)
+      expect(created.request().postDataJSON().startedAt).toBe('2026-10-20T09:15:00Z')
+      expect(created.request().postDataJSON().exercises.map((exercise: { sets: unknown[] }) => exercise.sets.length)).toEqual([2, 2])
       await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
       const detailPath = new URL(page.url()).pathname
       await page.reload()
@@ -100,20 +146,56 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page).toHaveURL(new RegExp(`${detailPath}$`))
       await expect(page.getByText(name, { exact: true })).toBeVisible()
       await expect(page.getByText(/12[,.]345/)).toBeVisible()
+      await button(page, 'Редактировать').click()
+      await expect(page.getByLabel(/Повторения/).nth(1)).toHaveValue('10')
+      await page.getByLabel(/Вес/).nth(1).fill('21,5')
+      const changed = page.waitForResponse(response =>
+        response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1${detailPath}`))
+      await button(page, 'Сохранить').click()
+      expect((await changed).status()).toBe(200)
+      await expect(page).toHaveURL(new RegExp(`${detailPath}$`))
+      await page.reload()
+      await expect(page.getByText(/21[,.]5/)).toBeVisible()
+      await nav(page, 'История').click()
+      await button(page, 'Записать тренировку').click()
+      await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
+      await page.getByLabel('Время', { exact: true }).fill('14:00')
+      await button(page, 'Добавить упражнение').click()
+      await page.getByText(name, { exact: true }).filter({ visible: true }).click()
+      await page.getByLabel(/Повторения/).first().fill('8')
+      await page.getByLabel(/Вес/).first().fill('15')
+      await button(page, 'Сохранить').click()
+      await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
+      const secondPath = new URL(page.url()).pathname
+      expect(secondPath).not.toBe(detailPath)
       await page.clock.setFixedTime(new Date(`${workoutDate}T12:00:00Z`))
       await nav(page, 'Календарь').click()
       await page.getByRole('grid').getByRole('button', { name: /20 октября/ }).click()
-      const calendarLink = page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')
-      await expect(calendarLink).toHaveAttribute('href', detailPath)
+      const calendarLinks = page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')
+      await expect(calendarLinks).toHaveCount(2)
+      await expect(calendarLinks.first()).toHaveAttribute('href', detailPath)
+      await expect(calendarLinks.last()).toHaveAttribute('href', secondPath)
       await capture('calendar')
-      await calendarLink.click()
+      await calendarLinks.last().click()
       await expect(page.getByText(name, { exact: true })).toBeVisible()
+      await button(page, 'Удалить тренировку').click()
+      const deleted = page.waitForResponse(response =>
+        response.request().method() === 'DELETE' && response.url().endsWith(`/api/v1${secondPath}`))
+      await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
+      expect((await deleted).status()).toBe(204)
+      await expect(page).toHaveURL(/\/workouts$/)
+      await expect(page.locator(`a[href="${secondPath}"]`)).toHaveCount(0)
+      await nav(page, 'Календарь').click()
+      await page.getByRole('grid').getByRole('button', { name: /20 октября/ }).click()
+      await expect(calendarLinks).toHaveCount(1)
+      await expect(calendarLinks.first()).toHaveAttribute('href', detailPath)
 
       await nav(page, 'Профиль').click()
       await button(page, 'Выйти').click()
       await expect(page).toHaveURL(/\/login$/)
       await registerAndSignIn(page, true)
       await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
+      await expect(page.locator(`a[href="${detailPath}"]`)).toHaveCount(0)
       await nav(page, 'Упражнения').click()
       await expect(page.getByText('Жим гантелей', { exact: true }).filter({ visible: true })).toBeVisible()
       await expect(page.getByText(name, { exact: true })).toHaveCount(0)
