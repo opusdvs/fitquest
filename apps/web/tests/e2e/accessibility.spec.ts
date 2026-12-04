@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { type Locator, type Page, type TestInfo, expect, test } from '@playwright/test'
+import { setButton, updateWorkout } from './workout-helpers'
 
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const password = 'FitQuest test account password'
@@ -389,23 +390,17 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(distance).toHaveAccessibleDescription(/км/)
       await type(page, distance, '1,234')
       await activate(page, addSet)
-      await expect(button(page, 'Подход №1: Бег')).toBeVisible()
+      await expect(setButton(page, 1, 'Бег')).toBeVisible()
       await activate(page, button(page, 'Сохранить'))
       await expect(page).toHaveURL(/\/workouts\/[\da-f-]{36}$/)
       await expect(page.getByText(exercise, { exact: true })).toBeVisible()
       await expect(page).toHaveTitle('Тренировка — FitQuest')
       const path = new URL(page.url()).pathname
       await scan(page, info, 'workout-details')
-      if (viewport.width === 390) await responsive(page, info, 'workout-details', button(page, 'Редактировать'))
-      await activate(page, button(page, 'Редактировать'))
-      const editHeading = page.getByRole('heading', { name: 'Редактировать тренировку' })
-      await expect(editHeading).toBeVisible()
-      await expect(editHeading).toBeFocused()
-      await expect(page).toHaveTitle('Редактировать тренировку — FitQuest')
-      await activate(page, button(page, `Подход №1: ${exercise}`))
+      if (viewport.width === 390) await responsive(page, info, 'workout-details', button(page, 'Действия упражнения').first())
+      await activate(page, setButton(page, 1, exercise))
       await type(page, repetitions, '13')
-      await activate(page, button(page, 'Применить'))
-      await activate(page, button(page, 'Сохранить'))
+      await updateWorkout(page, () => activate(page, button(page, 'Применить')))
       await expect(page).toHaveURL(new RegExp(path + '$'))
       await activate(page, button(page, 'Назад'))
       const row = page.locator(`a[href="${path}"]`)
@@ -463,8 +458,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await activate(page, button(page, 'Назад'))
       await expect(calendarLink).toBeFocused()
       await activate(page, calendarLink)
-      const more = button(page, 'Дополнительные действия')
-      await activate(page, more)
       const remove = button(page, 'Удалить тренировку')
       await activate(page, remove)
       const confirm = page.getByRole('dialog', { name: 'Удалить тренировку?' })
@@ -473,8 +466,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(confirm.getByRole('button', { name: 'Удалить', exact: true })).toBeFocused()
       await scan(page, info, 'delete-dialog')
       await page.keyboard.press('Escape')
-      await expect(more).toBeFocused()
-      await activate(page, more)
+      await expect(remove).toBeFocused()
       await activate(page, remove)
       await activate(page, confirm.getByRole('button', { name: 'Удалить', exact: true }))
       await expect(page).toHaveURL(/\/workouts$/)

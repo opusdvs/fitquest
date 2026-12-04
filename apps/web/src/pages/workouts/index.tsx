@@ -1,13 +1,13 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { exerciseHistoryQueryKey, useExercises, useExerciseCategories, type ExerciseApi } from '../../entities/exercise'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
 import { calendarQueryKey, historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
-import { Button, ContentState, Dialog, Icon, IconButton, ListRow, Notice } from '../../shared/ui'
+import { Button, ContentState, Dialog, ListRow, Notice } from '../../shared/ui'
 import { WorkoutEditor } from '../../widgets/workout-editor'
-import { WorkoutResults } from './workout-results'
+import { WorkoutSummary } from './workout-summary'
 import './styles.css'
 
 type Props = { api: WorkoutApi; timeZone: string }
@@ -60,8 +60,9 @@ function cacheSavedWorkout(client: QueryClient, workout: Workout) {
   // Query cancellation aborts pending reads before the confirmed mutation
   // response is written to the detail cache.
   void client.cancelQueries({ queryKey: workoutDetailQueryKey(workout.id) })
-  client.setQueryData(workoutDetailQueryKey(workout.id), workout)
+  const saved = client.setQueryData<Workout>(workoutDetailQueryKey(workout.id), workout)
   void refreshLists(client)
+  return saved ?? workout
 }
 
 export function WorkoutHistoryPage({ api, timeZone }: Props) {
@@ -159,21 +160,6 @@ function WorkoutReadState({ error, retry }: { error?: unknown; retry: () => void
 }
 
 type DeleteState = 'closed' | 'confirm' | 'deleting' | 'error' | 'unknown' | 'checking' | 'check-error' | 'available'
-function SavedWorkoutResults({ workout, exerciseApi }: { workout: Workout; exerciseApi: ExerciseApi }) {
-  const exercises = useExercises(exerciseApi)
-  const categories = useExerciseCategories(exerciseApi)
-  const categoriesByExercise = useMemo(() => {
-    const labels = new Map(categories.data?.map(category => [category.id, category.name]))
-    const result = new Map<string, string>()
-    for (const exercise of exercises.data ?? []) {
-      const label = labels.get(exercise.categoryId)
-      if (label) result.set(exercise.id, label)
-    }
-    return result
-  }, [categories.data, exercises.data])
-  return <WorkoutResults workout={workout} categoriesByExercise={categoriesByExercise} />
-}
-
 export function WorkoutDetailsPage(props: CatalogProps) {
   const { workoutId = '' } = useParams()
   return <WorkoutDetails key={workoutId} id={workoutId} {...props} />
@@ -185,37 +171,21 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
   const client = useQueryClient()
   const valid = uuidPattern.test(id)
   const [unavailable, setUnavailable] = useState(false)
+  const [deleted, setDeleted] = useState(false)
+  const deleteOpener = useRef<HTMLElement | null>(null)
   const [deleteState, setDeleteState] = useState<DeleteState>('closed')
   const pending = useRef(false)
   const alive = useRef(true)
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const [actionsOpen, setActionsOpen] = useState(false)
-  const actionsRef = useRef<HTMLDivElement>(null)
-  const actionsTrigger = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!actionsOpen) return
-    function dismiss(event: PointerEvent | FocusEvent) {
-      if (event.target instanceof Node && !actionsRef.current?.contains(event.target)) setActionsOpen(false)
-    }
-    function dismissOnEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setActionsOpen(false)
-        actionsTrigger.current?.focus()
-      }
-    }
-    document.addEventListener('pointerdown', dismiss)
-    document.addEventListener('focusin', dismiss)
-    document.addEventListener('keydown', dismissOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', dismiss)
-      document.removeEventListener('focusin', dismiss)
-      document.removeEventListener('keydown', dismissOnEscape)
-    }
-  }, [actionsOpen])
+  const loadingRegion = useRef<HTMLElement>(null)
+  const [draftSource, setDraftSource] = useState<Workout>()
+  const [editing, setEditing] = useState(false)
+  const [editorVersion, setEditorVersion] = useState(0)
+  const [feedback, setFeedback] = useState('')
+  const restoreFocus = useRef(false)
   const checkRef = useRef<HTMLButtonElement>(null)
   const query = useWorkout(api, id, valid && !unavailable)
-  const workout = query.data
-  const missing = !valid || unavailable || isMissing(query.error)
+  const missing = !valid || unavailable || (!draftSource && isMissing(query.error))
   const back = returnFrom(location.state)
 
   useEffect(() => {
@@ -233,14 +203,25 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
   }
 
   useEffect(() => {
-    // If a background read discovers removal, discard the cached snapshot as
-    // well. The initial 404 with no cached data needs no list invalidation.
-    if (workout && isMissing(query.error) && !pending.current && !unavailable) {
+    if (editing || deleteState !== 'closed' || unavailable || !query.isFetchedAfterMount || query.isFetching) return
+    if (query.isSuccess && query.data !== draftSource) {
+      if (draftSource) {
+        setEditorVersion(version => version + 1)
+        setFeedback('')
+      }
+      restoreFocus.current = loadingRegion.current?.contains(document.activeElement) ?? false
+      setDraftSource(query.data)
+    } else if (query.data && isMissing(query.error)) {
       setUnavailable(true)
       client.removeQueries({ queryKey: workoutDetailQueryKey(id) })
       void refreshLists(client)
     }
-  }, [workout, query.error, unavailable, client, id])
+  }, [draftSource, editing, deleteState, unavailable, query.isFetchedAfterMount, query.isFetching, query.isSuccess, query.data, query.error, client, id])
+
+  function onSaved(saved: Workout) {
+    setDraftSource(cacheSavedWorkout(client, saved))
+    setFeedback('Изменения сохранены')
+  }
 
   async function removeWorkout() {
     if (pending.current) return
@@ -255,7 +236,7 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
       }
       client.removeQueries({ queryKey: workoutDetailQueryKey(id) })
       await refreshLists(client)
-      if (alive.current) void navigate('/workouts', { replace: true, state: { deleted: true } satisfies ReturnState })
+      if (alive.current) setDeleted(true)
     } catch (error) {
       if (abortError(error) || !alive.current) return
       if (isMissing(error)) markUnavailable()
@@ -290,13 +271,28 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
     }
   }
 
+  useEffect(() => {
+    if (deleted) void navigate('/workouts', { replace: true, state: { deleted: true } satisfies ReturnState })
+  }, [deleted, navigate])
+
+  useEffect(() => {
+    if (deleteState === 'closed') {
+      deleteOpener.current?.focus()
+      deleteOpener.current = null
+    }
+  }, [deleteState])
+
+  function confirmDelete() {
+    deleteOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setDeleteState('confirm')
+  }
+
   function closeDialog() {
     if (pending.current || deleteState === 'unknown' || deleteState === 'check-error') return
     setDeleteState('closed')
-    actionsTrigger.current?.focus()
   }
 
-  const start = workout ? formatStart(workout.startedAt, timeZone) : undefined
+  const start = draftSource && formatStart(draftSource.startedAt, timeZone)
   const verifying = ['unknown', 'checking', 'check-error'].includes(deleteState)
   const busy = deleteState === 'deleting' || deleteState === 'checking'
   // Move focus to the only valid action when the initial confirmation is
@@ -305,62 +301,41 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
     if (deleteState === 'unknown' || deleteState === 'check-error') checkRef.current?.focus()
   }, [deleteState])
 
-  return <section className="workout-page workout-details" data-delete-state={deleteState}>
-    <header className="workout-detail-header">
-      <h1>Тренировка</h1>
-      {!missing && workout && start && <time dateTime={workout.startedAt} title={timeZone}>
-        {start.date}, {start.weekday} · {start.time}
-      </time>}
-    </header>
-    <div className="workout-toolbar">
-      <Button className="workout-back-action" tone="text" onClick={() => void navigate(back)}>
-        <Icon name="chevron-left" size="small" /> Назад
-      </Button>
-      {!missing && workout && start && <div className="workout-toolbar-actions">
-        <Button className="workout-edit-action" tone="secondary"
-          onClick={() => void navigate(`/workouts/${id}/edit`, { state: { from: back } satisfies ReturnState })}>
-          <Icon name="pencil" size="small" /> Редактировать
-        </Button>
-        <div ref={actionsRef} className="workout-more">
-          <IconButton ref={actionsTrigger} label="Дополнительные действия" title="Дополнительные действия"
-            aria-expanded={actionsOpen} aria-controls="workout-more-actions"
-            icon={<Icon name="ellipsis-vertical" />} onClick={() => setActionsOpen(open => !open)} />
-          <div id="workout-more-actions" hidden={!actionsOpen} className="workout-more-actions">
-            <Button tone="text" onClick={() => {
-              actionsTrigger.current?.focus()
-              setActionsOpen(false)
-              setDeleteState('confirm')
-            }}>Удалить тренировку</Button>
-          </div>
-        </div>
-      </div>}
-    </div>
-    {missing ? <MissingWorkout /> : !workout || !start
-      ? <WorkoutReadState error={query.error} retry={() => void query.refetch()} />
-      : <>
-        {query.isRefetchError && deleteState === 'closed' && <ContentState state="refresh-error" title="Не удалось обновить тренировку"
-          action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
-        <SavedWorkoutResults workout={workout} exerciseApi={exerciseApi} />
-        {deleteState !== 'closed' && <Dialog open layout="wide" initialFocusRef={cancelRef}
-          closeOnEscape={!busy && !verifying} onClose={closeDialog}
-          title={verifying ? 'Проверьте, удалилась ли тренировка' : deleteState === 'available' ? 'Тренировка ещё доступна' : 'Удалить тренировку?'}
-          actions={verifying
-            ? <Button ref={checkRef} className="workout-check-action" loadingLabel={busy ? 'Проверяем…' : undefined}
-                onClick={() => void checkWorkout()}>Проверить тренировку</Button>
-            : deleteState === 'available'
-              ? <><Button tone="danger" onClick={() => void removeWorkout()}>Удалить</Button><Button tone="secondary" onClick={closeDialog}>Закрыть</Button></>
-              : <><Button ref={cancelRef} tone="secondary" disabled={busy} onClick={closeDialog}>Отмена</Button>
-                  <Button tone="danger" loadingLabel={busy ? 'Удаляем…' : undefined} onClick={() => void removeWorkout()}>Удалить</Button></>}>
-          <p className={verifying || deleteState === 'available' ? 'workout-dialog-description' : undefined}>
-            Тренировка {start.date} в {start.time}{verifying || deleteState === 'available' ? '.' : ', её упражнения и подходы будут удалены.'}
-          </p>
-          {deleteState === 'error' && <Notice tone="error" role="alert">Не удалось удалить тренировку</Notice>}
-          {(deleteState === 'unknown' || deleteState === 'checking') && <Notice tone="error" role="alert">Сервер не подтвердил удаление.</Notice>}
-          {deleteState === 'check-error' && <Notice tone="error" role="alert">Не удалось проверить тренировку. Повторите проверку.</Notice>}
-          {deleteState === 'available' && <Notice tone="error" role="alert">Запись ещё доступна. Можно повторить удаление.</Notice>}
-        </Dialog>}
-      </>}
+  if (missing || !draftSource || !start) return <section className="workout-page workout-details" ref={loadingRegion}>
+    <h1 tabIndex={-1}>Тренировка</h1>
+    {missing ? <MissingWorkout /> : <>
+      <WorkoutReadState error={query.isFetchedAfterMount && !query.isFetching ? query.error : undefined} retry={() => void query.refetch()} />
+      <Button tone="text" onClick={() => void navigate(back)}>Назад</Button>
+    </>}
   </section>
+
+  return <div className="workout-details" data-delete-state={deleteState}>
+    {isMissing(query.error)
+      ? <Notice tone="error" role="alert">Тренировка больше недоступна. Ваш черновик сохранён; сохранить изменения в этой записи не получится.</Notice>
+      : query.isRefetchError && deleteState === 'closed' && <ContentState state="refresh-error" title="Не удалось обновить тренировку"
+          action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
+    <WorkoutEditor key={editorVersion} workout={draftSource} api={api} exerciseApi={exerciseApi} timeZone={timeZone}
+      onEditingChange={setEditing} summary={<WorkoutSummary workout={draftSource} />} savedFeedback={feedback} focusHeadingOnMount={restoreFocus.current}
+      onBack={() => void navigate(back)} onSaved={onSaved} onDelete={confirmDelete} />
+    {deleteState !== 'closed' && <Dialog open layout="wide" initialFocusRef={cancelRef}
+      closeOnEscape={!busy && !verifying} onClose={closeDialog}
+      title={verifying ? 'Проверьте, удалилась ли тренировка' : deleteState === 'available' ? 'Тренировка ещё доступна' : 'Удалить тренировку?'}
+      actions={verifying
+        ? <Button ref={checkRef} className="workout-check-action" loadingLabel={busy ? 'Проверяем…' : undefined}
+            onClick={() => void checkWorkout()}>Проверить тренировку</Button>
+        : deleteState === 'available'
+          ? <><Button tone="danger" onClick={() => void removeWorkout()}>Удалить</Button><Button tone="secondary" onClick={closeDialog}>Закрыть</Button></>
+          : <><Button ref={cancelRef} tone="secondary" disabled={busy} onClick={closeDialog}>Отмена</Button>
+              <Button tone="danger" loadingLabel={busy ? 'Удаляем…' : undefined} onClick={() => void removeWorkout()}>Удалить</Button></>}>
+      <p className={verifying || deleteState === 'available' ? 'workout-dialog-description' : undefined}>
+        Тренировка {start.date} в {start.time}{verifying || deleteState === 'available' ? '.' : ', её упражнения и подходы будут удалены.'}
+      </p>
+      {deleteState === 'error' && <Notice tone="error" role="alert">Не удалось удалить тренировку</Notice>}
+      {(deleteState === 'unknown' || deleteState === 'checking') && <Notice tone="error" role="alert">Сервер не подтвердил удаление.</Notice>}
+      {deleteState === 'check-error' && <Notice tone="error" role="alert">Не удалось проверить тренировку. Повторите проверку.</Notice>}
+      {deleteState === 'available' && <Notice tone="error" role="alert">Запись ещё доступна. Можно повторить удаление.</Notice>}
+    </Dialog>}
+  </div>
 }
 
 export function NewWorkoutPage({ api, exerciseApi, timeZone }: CatalogProps) {
@@ -374,53 +349,8 @@ export function NewWorkoutPage({ api, exerciseApi, timeZone }: CatalogProps) {
     onSaved={onSaved} onCancel={() => void navigate('/workouts')} />
 }
 
-export function EditWorkoutPage(props: CatalogProps) {
-  const { workoutId = '' } = useParams()
-  return <WorkoutEdit key={workoutId} id={workoutId} {...props} />
-}
-
-function WorkoutEdit({ id, api, exerciseApi, timeZone }: CatalogProps & { id: string }) {
-  const client = useQueryClient()
+export function WorkoutEditRedirect() {
+  const { workoutId } = useParams()
   const location = useLocation()
-  const navigate = useNavigate()
-  const valid = uuidPattern.test(id)
-  const query = useWorkout(api, id, valid)
-  const [loaded, setLoaded] = useState<{ workout: Workout; restoreFocus: boolean }>()
-  const loadingRegion = useRef<HTMLElement>(null)
-  useEffect(() => {
-    // Do not initialize a draft from a cached snapshot. A fresh response may
-    // include an edit made in a different tab since the detail screen opened.
-    if (!loaded && query.isFetchedAfterMount && query.isSuccess && !query.isFetching && query.data) {
-      // Transfer focus only if the loading view currently owns it. The editor
-      // replaces that view; without a handoff the browser focuses the body.
-      setLoaded({ workout: query.data, restoreFocus: loadingRegion.current?.contains(document.activeElement) ?? false })
-    }
-  }, [loaded, query.isFetchedAfterMount, query.isSuccess, query.isFetching, query.data])
-  const from = returnFrom(location.state)
-  const details = `/workouts/${id}`
-  function onSaved(workout: Workout) {
-    cacheSavedWorkout(client, workout)
-    void navigate(details, { replace: true, state: { from } satisfies ReturnState })
-  }
-  function onCancel() {
-    void navigate(details, { replace: true, state: { from } satisfies ReturnState })
-  }
-
-  if (!loaded) return <section className="workout-page" ref={loadingRegion}>
-    <h1 tabIndex={-1}>Редактирование тренировки</h1>
-    {!valid || (query.isFetchedAfterMount && isMissing(query.error))
-      ? <MissingWorkout />
-      : <>
-        <WorkoutReadState error={query.isFetchedAfterMount && !query.isFetching ? query.error : undefined} retry={() => void query.refetch()} />
-        <Button tone="text" onClick={onCancel}>Назад</Button>
-      </>}
-  </section>
-  // A background read must never throw away an already-open draft.
-  return <>
-    {isMissing(query.error) && <Notice className="workout-edit-unavailable" tone="error" role="alert">
-      Тренировка больше недоступна. Ваш черновик сохранён; сохранить изменения в этой записи не получится.
-    </Notice>}
-    <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone={timeZone} workout={loaded.workout}
-      focusHeadingOnMount={loaded.restoreFocus} onSaved={onSaved} onCancel={onCancel} />
-  </>
+  return <Navigate replace to={`/workouts/${encodeURIComponent(workoutId ?? '')}`} state={location.state} />
 }

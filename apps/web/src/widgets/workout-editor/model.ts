@@ -7,14 +7,14 @@ export type Errors = Record<string, string>
 let nextKey = 0
 const key = () => String(++nextKey)
 
-export function blankSet(): SetInput {
-  return { key: key(), repetitions: '', weight: '', minutes: '', seconds: '', distance: '' }
+export function blankSet(setKey = key()): SetInput {
+  return { key: setKey, repetitions: '', weight: '', minutes: '', seconds: '', distance: '' }
 }
 export function newExercise(exercise: Exercise): DraftExercise {
   return { key: key(), exerciseId: exercise.id, name: exercise.name, type: exercise.type, sets: [] }
 }
-export function draftSet(set: WorkoutSet): SetInput {
-  const draft = blankSet()
+export function draftSet(set: WorkoutSet, setKey?: string): SetInput {
+  const draft = blankSet(setKey)
   if (set.type === 'strength') {
     if (set.repetitions !== undefined) draft.repetitions = String(set.repetitions)
     if (set.weightGrams !== undefined) draft.weight = String(set.weightGrams / 1000)
@@ -28,9 +28,10 @@ export function draftSet(set: WorkoutSet): SetInput {
   return draft
 }
 
-export function initExercises(workout?: Workout): DraftExercise[] {
-  return workout?.exercises.map(item => ({
-    ...item, key: key(), sets: item.sets.map(draftSet),
+export function initExercises(workout?: Workout, existing?: DraftExercise[]): DraftExercise[] {
+  return workout?.exercises.map((item, index) => ({
+    ...item, key: existing?.[index]?.key ?? key(),
+    sets: item.sets.map((set, setIndex) => draftSet(set, existing?.[index]?.sets[setIndex]?.key)),
   })) ?? []
 }
 

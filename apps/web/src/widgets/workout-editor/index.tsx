@@ -1,13 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useBlocker } from 'react-router'
 import type { ExerciseApi } from '../../entities/exercise'
 import type { WorkoutApi } from '../../entities/workout'
 import { CreateExerciseDialog } from '../../features/create-exercise'
 import { SelectExercise } from '../../features/select-exercise'
-import { ApiError, type Exercise, type Workout } from '../../shared/api'
+import { ApiError, type Exercise, type ReplaceWorkoutInput, type Workout } from '../../shared/api'
 import { localFields, offsetAtInstant, resolveLocalTime } from '../../shared/lib/workout-values'
 import { Button, ContentState, Dialog, Icon, Notice, Select, TextField } from '../../shared/ui'
-import { ExerciseHistoryPanel } from './exercise-history'
 import { SetDialog } from './set-dialog'
 import { ExerciseCard } from './exercise-card'
 import { type SetInput, changedSetFields, initExercises, newExercise, replaceExercise, validateExercises, type DraftExercise, type Errors } from './model'
@@ -15,18 +14,29 @@ import './styles.css'
 
 const dateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' })
 
+type Write = {
+  revision: number
+  input: ReplaceWorkoutInput
+  draft: DraftExercise[]
+}
+
 type Props = {
   api: WorkoutApi
   exerciseApi: ExerciseApi
   timeZone: string
   workout?: Workout
   focusHeadingOnMount?: boolean
+  onBack?: () => void
+  onDelete?: () => void
+  onEditingChange?: (editing: boolean) => void
+  savedFeedback?: string
+  summary?: ReactNode
   onSaved: (workout: Workout) => void
-  onCancel: () => void
+  onCancel?: () => void
 }
 
-export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadingOnMount, onSaved, onCancel }: Props) {
-  const [initialInstant] = useState(() => workout?.startedAt ?? new Date().toISOString())
+export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadingOnMount, onSaved, onCancel, onBack, onDelete, onEditingChange, savedFeedback, summary }: Props) {
+  const [initialInstant, setInitialInstant] = useState(() => workout?.startedAt ?? new Date().toISOString())
   const [local, setLocal] = useState(() => localFields(initialInstant, timeZone))
   const [timeEdited, setTimeEdited] = useState(false)
   const [offset, setOffset] = useState('')
@@ -35,12 +45,22 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
+  const retryFocus = useRef(false)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const revision = useRef(0)
+  const requestedRevision = useRef(-1)
+  const queuedWrite = useRef<Write | undefined>(undefined)
+  const savedIds = useRef(new Map<string, string>())
   const allowLeave = useRef(false)
   const [errors, setErrors] = useState<Errors>({})
   const [message, setMessage] = useState('')
   const [unknown, setUnknown] = useState(false)
   const [picker, setPicker] = useState<string>()
   const [selection, setSelection] = useState<{ exercise: string; set?: string }>()
+  const editing = dirty || pending || picker !== undefined || selection !== undefined
+  useLayoutEffect(() => {
+    onEditingChange?.(editing)
+  }, [editing, onEditingChange])
   const targetExercise = items.find(item => item.key === selection?.exercise)
   const targetIndex = targetExercise?.sets.findIndex(set => set.key === selection?.set) ?? -1
   const targetSet = targetExercise?.sets[targetIndex]
@@ -91,10 +111,13 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   const startedAt = originalTime ? initialInstant : choices.length === 1 ? choices[0].instant : choices.find(choice => choice.offset === effectiveOffset)?.instant
 
   function changeItems(update: (current: DraftExercise[]) => DraftExercise[], clearedErrors?: string[]) {
+    revision.current++
+    const next = update(items)
     setDirty(true)
     setErrors(previous => clearedErrors ? Object.fromEntries(Object.entries(previous).filter(([path]) => !clearedErrors.includes(path))) : {})
     setMessage('')
-    setItems(update)
+    setItems(next)
+    if (workout && !unknown) void save(next)
   }
 
   useEffect(() => {
@@ -152,6 +175,10 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     requestAnimationFrame(() => pickerOpener.current?.focus())
   }
   function selected(exercise: Exercise) {
+    if (picker !== 'new' && items.find(item => item.key === picker)?.exerciseId === exercise.id) {
+      closePicker()
+      return
+    }
     if (picker === 'new') {
       const item = newExercise(exercise)
       changeItems(current => [...current, item])
@@ -161,6 +188,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     closePicker()
   }
   function changeTime(field: 'date' | 'time', value: string) {
+    revision.current++
     setLocal(previous => ({ ...previous, [field]: value }))
     setTimeEdited(true)
     setDirty(true)
@@ -174,96 +202,164 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     setNeedsErrorFocus(false)
   }, [needsErrorFocus, pending, blocker.state])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy.current || picker !== undefined) return
+  async function save(draft: DraftExercise[]) {
+    if (busy.current && (!workout || requestedRevision.current === revision.current)) return
     const next: Errors = {}
     if (!startedAt) next['/startedAt'] = choices.length > 1 ? 'Выберите смещение для этого времени.' : 'Проверьте дату и время. Это время может не существовать в выбранном часовом поясе.'
-    const exercises = validateExercises(items, next)
+    const exercises = validateExercises(draft, next)
     setMessage('')
     if (Object.keys(next).length || !startedAt) { showFieldErrors(next); return }
-    setErrors({})
+    requestedRevision.current = revision.current
+    queuedWrite.current = { revision: revision.current, input: { startedAt, exercises }, draft }
+    if (busy.current) return
     busy.current = true
     setPending(true)
     setUnknown(false)
+    let sendingRevision = revision.current
     try {
-      const saved = workout
-        ? await api.replaceWorkout(workout.id, { startedAt, exercises })
-        : await api.createWorkout({ startedAt, exercises: exercises.map(({ exerciseId, sets }) => ({ exerciseId, sets })) })
-      if (!active.current) return
-      allowLeave.current = true
-      if (blockerRef.current.state === 'blocked') blockerRef.current.reset()
-      onSaved(saved)
+      while (queuedWrite.current && active.current) {
+        const write: Write = queuedWrite.current
+        queuedWrite.current = undefined
+        sendingRevision = write.revision
+        const saved = workout
+          ? await api.replaceWorkout(workout.id, {
+              ...write.input,
+              exercises: write.input.exercises.map((item, index) => {
+                const id = savedIds.current.get(write.draft[index].key)
+                return id ? { ...item, id } : item
+              }),
+            })
+          : await api.createWorkout({ startedAt, exercises: exercises.map(({ exerciseId, sets }) => ({ exerciseId, sets })) })
+        if (!active.current) return
+        if (workout) {
+          // PATCH replaces the ordered list and assigns IDs to new workout exercises.
+          // Keep the draft keys so an open dialog and its focus target survive the response.
+          savedIds.current = new Map(saved.exercises.map((item, index) => [write.draft[index].key, item.id]))
+          setInitialInstant(saved.startedAt)
+          if (write.revision === revision.current) {
+            setItems(initExercises(saved, write.draft))
+            setTimeEdited(false)
+            setOffset('')
+            setLocal(localFields(saved.startedAt, timeZone))
+            setDirty(false)
+            setErrors({})
+            if (retryFocus.current && (document.activeElement === document.body || document.activeElement === retryButton.current)) {
+              headingRef.current?.focus()
+            }
+          } else {
+            const ids = savedIds.current
+            setItems(current => current.map(item => ({ ...item, id: ids.get(item.key) ?? item.id })))
+          }
+        } else {
+          allowLeave.current = true
+        }
+        onSaved(saved)
+        if (blockerRef.current.state === 'blocked' && write.revision === revision.current) {
+          if (workout) blockerRef.current.proceed()
+          else blockerRef.current.reset()
+        }
+      }
     } catch (error) {
-      if (!active.current || error instanceof DOMException && error.name === 'AbortError') return
+      queuedWrite.current = undefined
+      if (!active.current) return
+      const currentError = sendingRevision === revision.current
       if (error instanceof ApiError) {
         if (error.status === 422) {
           const mapped: Errors = {}
-          for (const field of error.fieldErrors) if (field.location === 'body') mapped[field.field] = field.message
-          showFieldErrors(mapped)
+          if (currentError) {
+            for (const field of error.fieldErrors) if (field.location === 'body') mapped[field.field] = field.message
+            showFieldErrors(mapped)
+          }
           setMessage(error.message)
         } else if (error.status === 404) {
           setMessage(workout ? 'Тренировка или выбранное упражнение недоступны. Проверьте выбранные упражнения.' : 'Выбранное упражнение недоступно. Проверьте упражнения.')
-          setNeedsErrorFocus(true)
+          setNeedsErrorFocus(currentError)
         } else if (error.status === 0 || error.status >= 500 || (error.status >= 200 && error.status < 300)) {
           setUnknown(true)
-          setNeedsErrorFocus(true)
+          setNeedsErrorFocus(currentError)
         } else {
           setMessage(error.message)
-          setNeedsErrorFocus(true)
+          setNeedsErrorFocus(currentError)
         }
       } else {
         setUnknown(true)
-        setNeedsErrorFocus(true)
+        setNeedsErrorFocus(currentError)
       }
     } finally {
       busy.current = false
+      retryFocus.current = false
       if (active.current) setPending(false)
     }
   }
 
+  function saveChangedTime() {
+    if (workout && timeEdited && !unknown && requestedRevision.current !== revision.current) void save(items)
+  }
+
+  function finishTimeInput(event: KeyboardEvent<HTMLInputElement>) {
+    if (!workout || event.key !== 'Enter') return
+    event.preventDefault()
+    saveChangedTime()
+  }
+
   return (
     <section className="workout-editor">
-      <h1 ref={headingRef} tabIndex={-1}>{workout ? 'Редактировать тренировку' : 'Новая тренировка'}</h1>
-      <form ref={formRef} noValidate onSubmit={event => void submit(event)} className="workout-editor__form">
+      <h1 ref={headingRef} tabIndex={-1}>{workout ? 'Тренировка' : 'Новая тренировка'}</h1>
+      {(onBack || onDelete) && <div className="workout-editor__toolbar">
+        {onBack && <Button tone="text" onClick={onBack}><Icon name="chevron-left" size="small" /> Назад</Button>}
+        {workout && onDelete && <Button tone="danger" disabled={pending} onClick={onDelete}>Удалить тренировку</Button>}
+      </div>}
+      {summary}
+      <form ref={formRef} noValidate onSubmit={event => {
+        event.preventDefault()
+        if (workout) saveChangedTime()
+        else void save(items)
+      }} className="workout-editor__form">
         {message && <Notice tone="error" role="alert" tabIndex={-1}>{message}</Notice>}
         {unknown && <Notice tone="error" role="alert" tabIndex={-1}>Не удалось подтвердить сохранение. Проверьте запись перед повторной отправкой. <a href={workout ? `/workouts/${workout.id}` : '/workouts'} target="_blank" rel="noopener noreferrer">Проверить {workout ? 'тренировку' : 'историю'} (в новой вкладке)</a></Notice>}
-        <fieldset className="workout-editor__fields" disabled={pending}>
+        {workout && (unknown || message) && <Button ref={retryButton} tone="secondary" disabled={pending}
+          onClick={() => { retryFocus.current = true; void save(items) }}>Повторить сохранение</Button>}
+        <fieldset className="workout-editor__fields" disabled={pending && !workout}>
           <section className="workout-editor__panel">
             <h2><button className="workout-editor__toggle" type="button" aria-expanded={startOpen} aria-controls="workout-start-fields" onClick={() => setStartOpen(!startOpen)}>
               <span><span className="workout-editor__sr-context">Начало тренировки: </span>{dateLabel} · {local.time || 'Выберите время'}</span>
               <Icon name={startOpen ? 'chevron-down' : 'chevron-right'} size="small" />
             </button></h2>
             {!startOpen && errors['/startedAt'] && <p className="workout-editor__error-summary">{errors['/startedAt']}</p>}
-            <div className="workout-editor__body" id="workout-start-fields" hidden={!startOpen}>
+            <fieldset className="workout-editor__body" aria-label="Начало тренировки" id="workout-start-fields" hidden={!startOpen}
+              onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) saveChangedTime()
+              }}>
               <p className="workout-editor__meta">Часовой пояс: {timeZone}</p>
               <div className="workout-editor__datetime">
-                <TextField label="Дата" type="date" lang="ru" min="0001-01-01" max="9999-12-31" error={!local.date ? errors['/startedAt'] : undefined} value={local.date} onChange={event => changeTime('date', event.target.value)} required />
-                <TextField label="Время" type="time" lang="ru" value={local.time} onChange={event => changeTime('time', event.target.value)} required error={local.date && !(!unchanged && choices.length > 1) ? errors['/startedAt'] : undefined} />
+                <TextField onKeyDown={finishTimeInput} label="Дата" type="date" lang="ru" min="0001-01-01" max="9999-12-31" error={!local.date ? errors['/startedAt'] : undefined} value={local.date} onChange={event => changeTime('date', event.target.value)} required />
+                <TextField onKeyDown={finishTimeInput} label="Время" type="time" lang="ru" value={local.time} onChange={event => changeTime('time', event.target.value)} required error={local.date && !(!unchanged && choices.length > 1) ? errors['/startedAt'] : undefined} />
               </div>
-              {!unchanged && choices.length > 1 && <Select label="Смещение UTC" placeholder="Выберите смещение" value={effectiveOffset} onChange={event => { setOffset(event.target.value); setDirty(true); setErrors(previous => ({ ...previous, '/startedAt': '' })) }} required error={errors['/startedAt']} hint="Это локальное время встречается дважды.">
+              {!unchanged && choices.length > 1 && <Select label="Смещение UTC" placeholder="Выберите смещение" value={effectiveOffset} onChange={event => { revision.current++; setOffset(event.target.value); setDirty(true); setErrors(previous => ({ ...previous, '/startedAt': '' })) }} required error={errors['/startedAt']} hint="Это локальное время встречается дважды.">
                 {choices.map(choice => <option key={choice.offset} value={choice.offset}>UTC{choice.offset}</option>)}
               </Select>}
-            </div>
+            </fieldset>
           </section>
           <h2>Упражнения</h2>
           {items.length === 0 && <ContentState state="empty" title="Добавьте первое упражнение" message="Подходы можно добавить сейчас или позже." />}
           {(errors.exercises || errors['/exercises']) && <Notice tone="error" role="alert" tabIndex={-1}>{errors.exercises || errors['/exercises']}</Notice>}
           {items.map((item, index) => (
             <ExerciseCard key={item.key} item={item} path={`/exercises/${index}`} errors={errors}
+              lastExercise={Boolean(workout && items.length === 1)}
               onSelectSet={set => setSelection({ exercise: item.key, set })}
-              onReplace={() => openPicker(item.key)} onRemove={() => removeExercise(item, index)}>
-              <ExerciseHistoryPanel key={item.exerciseId} api={exerciseApi} item={item} before={startedAt}
-                excludeWorkoutId={workout?.id} timeZone={timeZone}
-                onCopy={sets => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets } : entry))} />
-            </ExerciseCard>
+              onReplace={() => openPicker(item.key)} onRemove={() => removeExercise(item, index)}
+              history={{ api: exerciseApi, before: startedAt, excludeWorkoutId: workout?.id, timeZone,
+                onCopy: sets => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets } : entry)),
+              }} />
           ))}
           <Button tone="secondary" data-add-exercise onClick={() => openPicker('new')}>Добавить упражнение</Button>
         </fieldset>
-        <div className="workout-editor__actions">
+        {workout && pending && <p className="workout-editor__meta" role="status">Сохраняем изменения…</p>}
+        {savedFeedback && !dirty && <Notice tone="success">{savedFeedback}</Notice>}
+        {!workout && <div className="workout-editor__actions">
           <Button type="submit" loadingLabel={pending ? 'Сохраняем…' : undefined}>Сохранить</Button>
           <Button tone="secondary" disabled={pending} onClick={onCancel}>Отмена</Button>
-        </div>
+        </div>}
       </form>
       {targetExercise && <SetDialog exercise={targetExercise} existing={targetSet}
         number={targetSet ? targetIndex + 1 : targetExercise.sets.length + 1}

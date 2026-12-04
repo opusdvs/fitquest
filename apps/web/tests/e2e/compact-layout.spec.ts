@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { updateWorkout } from './workout-helpers'
 
 const sizes = [[360, 800], [390, 844], [768, 1024], [1280, 800], [1440, 900]]
 const names = [
@@ -11,7 +12,7 @@ const names = [
   'Сгибание рук с гантелями молотковым хватом',
 ]
 
-test('короткие экраны и пять упражнений в деталях и компактном редакторе', async ({ page, baseURL }, info) => {
+test('короткие экраны и пять упражнений в редакторе тренировки', async ({ page, baseURL }, info) => {
   const origin = new URL(baseURL!).origin
   const credentials = { email: `compact-${randomUUID()}@example.test`, password: 'FitQuest layout test password' }
   const options = { headers: { origin }, data: credentials }
@@ -55,60 +56,6 @@ test('короткие экраны и пять упражнений в дета
   await expect(metrics).toBeInViewport({ ratio: 1 })
   await expect(metrics.locator('dd')).toHaveText(['5', '6', '46', '935 кг'])
   await expect(metrics.getByText(/(?:длительность|время)/i)).toHaveCount(0)
-  const cards = page.getByRole('article')
-  await expect(cards).toHaveCount(names.length)
-  await expect(cards.first().getByRole('heading', { level: 2, name: new RegExp(names[0]) })).toBeVisible()
-  await expect(cards.first()).toContainText('Низ тела')
-  const lastTable = page.getByRole('table', { name: `Подходы: ${names.at(-1)}` })
-  await expect(lastTable.getByRole('cell')).toHaveText(['20 кг', '8', '160 кг'])
-  await page.evaluate(() => document.fonts.ready)
-  for (const [width, height] of [[320, 844], ...sizes]) {
-    await page.setViewportSize({ width, height })
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
-    if (width === 320) {
-      const firstColumn = cards.first().getByRole('columnheader', { name: 'Подход' })
-      expect(await firstColumn.evaluate(cell => {
-        const range = document.createRange()
-        range.selectNodeContents(cell)
-        return range.getClientRects().length
-      })).toBe(1)
-    }
-    if (width === 1440) {
-      expect((await metrics.boundingBox())!.width).toBeLessThan(width * 0.9)
-    }
-    await page.screenshot({ path: info.outputPath(`compact-details-${width}.png`) })
-  }
-  await page.setViewportSize({ width: 390, height: 844 })
-  const card = cards.last()
-  const lightColor = await card.evaluate(el => getComputedStyle(el).backgroundColor)
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await expect.poll(() => card.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(lightColor)
-  await page.screenshot({ path: info.outputPath('compact-details-390-dark.png') })
-  const darkAudit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
-  expect(darkAudit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([])
-  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
-  await page.setViewportSize({ width: 320, height: 844 })
-  await lastTable.scrollIntoViewIfNeeded()
-  await expect(lastTable.getByRole('cell', { name: '160 кг', exact: true })).toBeInViewport()
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
-  await cards.nth(names.length - 2).getByRole('button').focus()
-  await page.keyboard.press('Tab')
-  const disclosure = card.getByRole('button')
-  await expect(disclosure).toBeFocused()
-  expect(await disclosure.evaluate(el => {
-    const style = getComputedStyle(el)
-    return el.matches(':focus-visible') && style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) >= 2
-  })).toBe(true)
-  await page.keyboard.press('Enter')
-  await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
-  await expect(lastTable).toBeHidden()
-  await page.keyboard.press('Enter')
-  await expect(disclosure).toHaveAttribute('aria-expanded', 'true')
-  await expect(lastTable).toBeVisible()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('button', { name: 'Редактировать' }).click()
   const rows = page.locator('[data-exercise-key]')
   await expect(rows).toHaveCount(names.length)
   await page.evaluate(() => document.fonts.ready)
@@ -119,25 +66,40 @@ test('короткие экраны и пять упражнений в дета
     await expect(row.getByRole('button', { name: `Подход №1: ${name}` })).toBeVisible()
     await expect(row.getByRole('button', { name: 'Добавить подход', exact: true })).toHaveAccessibleDescription(name)
   }
-  for (const [width, height] of sizes) {
+  for (const [width, height] of [[320, 844], ...sizes]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     await page.screenshot({ path: info.outputPath(`compact-editor-${width}.png`) })
   }
 
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.screenshot({ path: info.outputPath('compact-editor-dark.png') })
+  const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+  const darkAudit = await new AxeBuilder({ page }).withTags(tags).analyze()
+  expect(darkAudit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([])
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: /Начало тренировки/ }).click()
+  const dateAudit = await new AxeBuilder({ page }).include('#workout-start-fields').withTags(tags).analyze()
+  expect(dateAudit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([])
+  const actions = rows.nth(1).getByRole('button', { name: 'Действия упражнения' })
+  await actions.click()
+  const menuSelector = `[id="${await actions.getAttribute('aria-controls')}"]`
+  const menuAudit = await new AxeBuilder({ page }).include(menuSelector).withTags(tags).analyze()
+  expect(menuAudit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([])
+  await page.keyboard.press('Escape')
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
   const last = rows.last()
   await last.getByRole('button', { name: 'Добавить подход', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
+  await updateWorkout(page, () => page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click())
   const newSet = last.getByRole('button', { name: `Подход №2: ${names.at(-1)}` })
   await expect(last.getByRole('button', { name: 'Добавить подход', exact: true })).toBeFocused()
   await newSet.click()
   await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('12')
   await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('25')
-  await page.getByRole('button', { name: 'Применить', exact: true }).click()
+  await updateWorkout(page, () => page.getByRole('button', { name: 'Применить', exact: true }).click())
   await expect(newSet).toBeFocused()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await page.reload()
+  await expect(newSet).toContainText('25 кг')
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
 })

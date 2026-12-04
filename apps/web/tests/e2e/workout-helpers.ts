@@ -20,6 +20,10 @@ export function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true })
 }
 
+export function setButton(page: Page, number: number, exercise: string) {
+  return page.getByRole('button', { name: `Подход №${number}: ${exercise}` })
+}
+
 export function action(page: Page, name: string) {
   return button(page, name).or(page.getByRole('link', { name, exact: true }))
 }
@@ -34,13 +38,20 @@ export async function selectExercise(page: Page, name: string) {
   await page.getByText(name, { exact: true }).filter({ visible: true }).click()
 }
 
-export async function saveWorkout(page: Page, method: 'POST' | 'PATCH') {
-  const responsePromise = page.waitForResponse(response =>
-    /\/api\/v1\/workouts(?:\/[^/?]+)?$/.test(response.url()) && response.request().method() === method,
-  )
+export async function saveNewWorkout(page: Page) {
+  const created = page.waitForResponse(response => response.url().endsWith('/api/v1/workouts') && response.request().method() === 'POST')
   await button(page, 'Сохранить').click()
-  const response = await responsePromise
-  expect(response.status()).toBe(method === 'POST' ? 201 : 200)
+  const response = await created
+  expect(response.status()).toBe(201)
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
+  return response.request().postDataJSON()
+}
+
+export async function updateWorkout(page: Page, action: () => Promise<void>) {
+  const endpoint = '/api/v1' + new URL(page.url()).pathname
+  const updated = page.waitForResponse(response => response.url().endsWith(endpoint) && response.request().method() === 'PATCH')
+  await action()
+  const response = await updated
+  expect(response.status()).toBe(200)
   return response.request().postDataJSON()
 }

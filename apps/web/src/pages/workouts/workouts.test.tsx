@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
-import { workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
+import { calendarQueryKey, workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
-import { EditWorkoutPage, WorkoutDetailsPage, WorkoutHistoryPage } from '.'
+import { WorkoutEditRedirect, WorkoutDetailsPage, WorkoutHistoryPage } from '.'
 
 const first = '00000000-0000-0000-0000-000000000001'
 const second = '00000000-0000-0000-0000-000000000002'
@@ -20,6 +20,13 @@ const workout: Workout = {
   ],
 }
 
+function withRepetitions(repetitions: number): Workout {
+  const [press, cardio] = workout.exercises
+  return { ...workout, exercises: [
+    { ...press, sets: [{ type: 'strength', repetitions, weightGrams: 22500 }, press.sets[1]] }, cardio,
+  ] }
+}
+
 beforeAll(() => {
   if (!HTMLDialogElement.prototype.showModal) {
     HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -31,7 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}) {
+function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWorkout?: Workout) {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   let items = [{ id: first, startedAt: workout.startedAt }, { id: second, startedAt: '2026-11-20T07:00:00Z' }]
   const api: WorkoutApi = {
@@ -44,6 +51,7 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}) {
     ...overrides,
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (cachedWorkout) client.setQueryData(workoutDetailQueryKey(cachedWorkout.id), cachedWorkout)
   const exerciseApi: ExerciseApi = {
     listCategories: vi.fn(async () => []),
     listExercises: vi.fn(async () => []),
@@ -53,7 +61,7 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}) {
   const router = createMemoryRouter([
     { path: '/workouts', element: <WorkoutHistoryPage api={api} timeZone="Europe/Moscow" /> },
     { path: '/workouts/:workoutId', element: <WorkoutDetailsPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
-    { path: '/workouts/:workoutId/edit', element: <EditWorkoutPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
+    { path: '/workouts/:workoutId/edit', element: <WorkoutEditRedirect /> },
   ], { initialEntries: [path] })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
   return { api, client, router }
@@ -102,8 +110,10 @@ describe('workout history', () => {
 })
 
 async function openDeleteConfirmation() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Дополнительные действия' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Удалить тренировку' }))
+  const remove = await screen.findByRole('button', { name: 'Удалить тренировку' })
+  remove.focus()
+  fireEvent.click(remove)
+  return remove
 }
 
 describe('workout details and deletion', () => {
@@ -116,28 +126,36 @@ describe('workout details and deletion', () => {
     ])
     expect(screen.queryByText('Europe/Moscow')).toBeNull()
     expect(screen.getByText(/23:00/)).toBeTruthy()
-    const strengthTable = within(screen.getByRole('table', { name: 'Подходы: Жим' }))
-    const cardioTable = within(screen.getByRole('table', { name: 'Подходы: Велотренажёр' }))
-    expect(strengthTable.getAllByRole('columnheader').map(el => el.textContent)).toEqual(['Подход', 'Вес', 'Повторения', 'Объём'])
-    expect(cardioTable.getAllByRole('columnheader').map(el => el.textContent)).toEqual(['Подход', 'Время', 'Дистанция'])
-    const values = (row: HTMLElement) => within(row).getAllByRole('cell').map(cell => cell.textContent)
-    expect(strengthTable.getAllByRole('row').slice(1).map(values)).toEqual([['22,5 кг', '8', '180 кг'], ['0 кг', '10', '0 кг']])
-    expect(cardioTable.getAllByRole('row').slice(1).map(values)).toEqual([['12 мин 30 с', '—'], ['1 мин', '0 км']])
+    const sets = screen.getAllByRole('button', { name: /^Подход №/ })
+    expect(sets).toHaveLength(4)
+    for (const [index, values] of [['22,5 кг', '8 повт.'], ['0 кг', '10 повт.'], ['12:30', '—'], ['1:00', '0 км']].entries()) {
+      for (const value of values) expect(within(sets[index]).getByText(value)).toBeTruthy()
+    }
   })
 
   it('dismisses the actions disclosure on Escape and outside interaction', async () => {
     const { api } = pages(`/workouts/${first}`)
-    const trigger = await screen.findByRole('button', { name: 'Дополнительные действия' })
-    const remove = () => screen.queryByRole('button', { name: 'Удалить тренировку' })
-    expect(remove()).toBeNull()
+    const card = within(await screen.findByRole('region', { name: 'Велотренажёр' }))
+    const trigger = card.getByRole('button', { name: 'Действия упражнения' })
+    const menu = () => card.queryByRole('group', { name: 'Действия упражнения' })
+    expect(menu()).toBeNull()
+    const removeWorkout = screen.getByRole('button', { name: 'Удалить тренировку' })
+    expect(card.queryByRole('button', { name: 'Удалить тренировку' })).toBeNull()
     fireEvent.click(trigger)
-    remove()?.focus()
+    const actions = within(card.getByRole('group', { name: 'Действия упражнения' }))
+    expect(actions.getAllByRole('button').map(button => button.textContent)).toEqual([
+      'Заменить упражнение', 'Удалить упражнение', 'Прошлое выполнение',
+    ])
+    expect(actions.getByRole('button', { name: 'Прошлое выполнение' }).getAttribute('aria-disabled')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Отмена' })).toBeNull()
+    actions.getByRole('button', { name: 'Заменить упражнение' }).focus()
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(remove()).toBeNull()
+    expect(menu()).toBeNull()
     expect(document.activeElement).toBe(trigger)
     fireEvent.click(trigger)
-    fireEvent.pointerDown(screen.getByRole('heading', { name: 'Тренировка' }))
-    expect(remove()).toBeNull()
+    fireEvent.pointerDown(removeWorkout)
+    expect(menu()).toBeNull()
     expect(api.deleteWorkout).not.toHaveBeenCalled()
   })
 
@@ -154,51 +172,82 @@ describe('workout details and deletion', () => {
   })
 
   it('does not let an older in-flight detail read overwrite a saved edit', async () => {
-    const updated: Workout = {
-      ...workout,
-      exercises: workout.exercises.map((exercise, index) => index === 0
-        ? { ...exercise, sets: [{ type: 'strength', repetitions: 12, weightGrams: 22500 }, exercise.sets[1]] } : exercise),
-    }
+    const updated = withRepetitions(12)
     let finishOldRead!: (value: Workout) => void
     const stale = new Promise<Workout>(resolve => { finishOldRead = resolve })
     const getWorkout = vi.fn<WorkoutApi['getWorkout']>()
       .mockResolvedValueOnce(workout)
-      .mockResolvedValueOnce(workout)
       .mockReturnValueOnce(stale)
       .mockResolvedValue(updated)
     const { client } = pages(`/workouts/${first}`, { getWorkout, replaceWorkout: vi.fn().mockResolvedValue(updated) })
-    fireEvent.click(await screen.findByRole('button', { name: 'Редактировать' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Подход №1: Жим' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Подход №1: Жим/ }))
     await screen.findByLabelText('Повторения')
     void client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
-    await waitFor(() => expect(getWorkout).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(getWorkout).toHaveBeenCalledTimes(2))
     fireEvent.change(screen.getByLabelText('Повторения'), { target: { value: '12' } })
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await screen.findByRole('cell', { name: '12' })
-    const signal = getWorkout.mock.calls[2][1]
+    await waitFor(() => expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(updated))
+    const signal = getWorkout.mock.calls[1][1]
     expect(signal?.aborted).toBe(true)
     finishOldRead(workout)
     await stale
     expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(updated)
-    expect(screen.getByRole('row', { name: /1\s+22,5 кг\s+12\s+270 кг/ })).toBeTruthy()
+    expect(within(screen.getByLabelText('Сводка тренировки')).getByText('270 кг')).toBeTruthy()
+  })
+
+  it('keeps a failed autosave available for retry and never writes a cancelled set dialog', async () => {
+    const saved = withRepetitions(12)
+    const replaceWorkout = vi.fn<WorkoutApi['replaceWorkout']>()
+      .mockRejectedValueOnce(new ApiError(500, undefined))
+      .mockResolvedValueOnce(saved)
+    const { client, router } = pages(`/workouts/${first}`, { replaceWorkout })
+    fireEvent.click(await screen.findByRole('button', { name: /^Подход №1: Жим/ }))
+    fireEvent.change(await screen.findByLabelText('Повторения'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
+    const retry = await screen.findByRole('button', { name: /Повторить/ })
+    expect(replaceWorkout).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('12 повт.')).toBeTruthy()
+    fireEvent.click(retry)
+    await waitFor(() => expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(saved))
+    expect(replaceWorkout.mock.calls[0]).toEqual(replaceWorkout.mock.calls[1])
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Подход №1: Жим/ }))
+    fireEvent.change(await screen.findByLabelText('Повторения'), { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(screen.getByText('12 повт.')).toBeTruthy()
+    expect(router.state.location.pathname).toBe(`/workouts/${first}`)
+    expect(replaceWorkout).toHaveBeenCalledTimes(2)
+  })
+
+  it('saves the chosen date and time together when focus leaves both fields', async () => {
+    const saved = { ...workout, startedAt: '2026-12-03T18:30:00Z' }
+    const replaceWorkout = vi.fn<WorkoutApi['replaceWorkout']>().mockResolvedValue(saved)
+    const { client } = pages(`/workouts/${first}`, { replaceWorkout })
+    fireEvent.click(await screen.findByRole('button', { name: /Начало тренировки/ }))
+    const date = screen.getByLabelText('Дата')
+    const time = screen.getByLabelText('Время')
+    fireEvent.change(date, { target: { value: '2026-12-03' } })
+    fireEvent.blur(date, { relatedTarget: time })
+    fireEvent.change(time, { target: { value: '21:30' } })
+    expect(replaceWorkout).not.toHaveBeenCalled()
+    fireEvent.blur(time, { relatedTarget: screen.getByRole('button', { name: 'Назад' }) })
+    await waitFor(() => expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(saved))
+    expect(replaceWorkout).toHaveBeenCalledTimes(1)
+    expect(Date.parse(replaceWorkout.mock.calls[0][1].startedAt)).toBe(Date.parse(saved.startedAt))
+    expect(screen.getByRole('button', { name: /Начало тренировки/ }).textContent).toContain('21:30')
   })
 
   it('waits for a fresh detail read before initializing an edit from cache', async () => {
-    const newer: Workout = {
-      ...workout, exercises: workout.exercises.map((exercise, index) => index === 0
-        ? { ...exercise, sets: [{ type: 'strength', repetitions: 12, weightGrams: 22500 }, exercise.sets[1]] } : exercise),
-    }
+    const newer = withRepetitions(12)
     let resolveFresh!: (value: Workout) => void
     const fresh = new Promise<Workout>(resolve => { resolveFresh = resolve })
     const getWorkout = vi.fn<WorkoutApi['getWorkout']>()
-      .mockResolvedValueOnce(workout).mockReturnValueOnce(fresh)
-    pages(`/workouts/${first}`, { getWorkout })
-    fireEvent.click(await screen.findByRole('button', { name: 'Редактировать' }))
+      .mockReturnValueOnce(fresh)
+    pages(`/workouts/${first}`, { getWorkout }, workout)
     await screen.findByText('Загружаем тренировку…')
-    expect(screen.queryByRole('button', { name: 'Подход №1: Жим' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Подход №1: Жим/ })).toBeNull()
     resolveFresh(newer)
-    fireEvent.click(await screen.findByRole('button', { name: 'Подход №1: Жим' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Подход №1: Жим/ }))
     expect(await screen.findByLabelText('Повторения')).toHaveProperty('value', '12')
   })
 
@@ -209,64 +258,113 @@ describe('workout details and deletion', () => {
     outside.textContent = 'Другое действие'
     document.body.append(outside)
     try {
-      pages(`/workouts/${first}/edit`, { getWorkout: vi.fn().mockReturnValue(fresh) })
-      const loadingHeading = await screen.findByRole('heading', { name: 'Редактирование тренировки' })
+      pages(`/workouts/${first}`, { getWorkout: vi.fn().mockReturnValue(fresh) })
+      const loadingHeading = await screen.findByRole('heading', { name: 'Тренировка' })
       const target = focusLoadingHeading ? loadingHeading : outside
       target.focus()
       expect(document.activeElement).toBe(target)
       resolveFresh(workout)
-      const editorHeading = await screen.findByRole('heading', { name: 'Редактировать тренировку' })
+      await screen.findByRole('button', { name: /^Подход №1: Жим/ })
+      const editorHeading = screen.getByRole('heading', { name: 'Тренировка' })
       expect(document.activeElement).toBe(focusLoadingHeading ? editorHeading : outside)
     } finally {
       outside.remove()
     }
   })
 
+  it('updates a clean page and its summary after a background read', async () => {
+    const changed = { ...workout, exercises: workout.exercises.slice(1) }
+    const getWorkout = vi.fn<WorkoutApi['getWorkout']>().mockResolvedValueOnce(workout).mockResolvedValueOnce(changed)
+    const { client } = pages(`/workouts/${first}`, { getWorkout })
+    await screen.findByRole('region', { name: 'Жим' })
+    await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Жим' })).toBeNull())
+    expect(screen.getByRole('region', { name: 'Велотренажёр' })).toBeTruthy()
+    expect(within(screen.getByLabelText('Сводка тренировки')).queryByText('Повторения')).toBeNull()
+  })
+
+  it('removes the clean page when another session deletes its workout', async () => {
+    const getWorkout = vi.fn<WorkoutApi['getWorkout']>()
+      .mockResolvedValueOnce(workout).mockRejectedValueOnce(new ApiError(404, undefined))
+    const { client } = pages(`/workouts/${first}`, { getWorkout })
+    await screen.findByRole('region', { name: 'Жим' })
+    await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
+    await screen.findByText('Тренировка недоступна')
+    expect(screen.queryByRole('region', { name: 'Жим' })).toBeNull()
+    expect(client.getQueryData(workoutDetailQueryKey(first))).toBeUndefined()
+  })
+
+  it('preserves unsubmitted set input when a background read completes', async () => {
+    const changed = { ...workout, exercises: workout.exercises.slice(1) }
+    const getWorkout = vi.fn<WorkoutApi['getWorkout']>().mockResolvedValueOnce(workout).mockResolvedValueOnce(changed)
+    const saved = withRepetitions(17)
+    const replaceWorkout = vi.fn<WorkoutApi['replaceWorkout']>().mockResolvedValue(saved)
+    const { client } = pages(`/workouts/${first}`, { getWorkout, replaceWorkout })
+    fireEvent.click(await screen.findByRole('button', { name: /^Подход №1: Жим/ }))
+    fireEvent.change(await screen.findByLabelText('Повторения'), { target: { value: '17' } })
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
+    })
+    expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(changed)
+    const dialog = within(screen.getByRole('dialog', { name: 'Подход №1' }))
+    expect(dialog.getByLabelText('Повторения')).toHaveProperty('value', '17')
+    fireEvent.click(dialog.getByRole('button', { name: 'Применить' }))
+    await waitFor(() => expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(saved))
+    expect(screen.getByText('17 повт.')).toBeTruthy()
+  })
+
   it('keeps edited draft and announces unavailable record after a background 404', async () => {
     const getWorkout = vi.fn<WorkoutApi['getWorkout']>()
       .mockResolvedValueOnce(workout)
       .mockRejectedValueOnce(new ApiError(404, undefined))
-    const { client } = pages(`/workouts/${first}/edit`, { getWorkout })
-    fireEvent.click(await screen.findByRole('button', { name: 'Подход №1: Жим' }))
+    const replaceWorkout = vi.fn<WorkoutApi['replaceWorkout']>().mockRejectedValue(new ApiError(404, undefined))
+    const { client } = pages(`/workouts/${first}`, { getWorkout, replaceWorkout })
+    fireEvent.click(await screen.findByRole('button', { name: /^Подход №1: Жим/ }))
     const reps = await screen.findByLabelText('Повторения')
     fireEvent.change(reps, { target: { value: '17' } })
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
+    await screen.findByRole('button', { name: /Повторить/ })
     await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
     await screen.findByText(/Тренировка больше недоступна/)
-    fireEvent.click(screen.getByRole('button', { name: 'Подход №1: Жим' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Подход №1: Жим/ }))
     expect(screen.getByLabelText('Повторения')).toHaveProperty('value', '17')
   })
 
-  it('clears a cached detail if a fresh read discovers removal', async () => {
-    const getWorkout = vi.fn<WorkoutApi['getWorkout']>()
-      .mockResolvedValueOnce(workout)
-      .mockRejectedValueOnce(new ApiError(404, undefined))
-    const { client } = pages(`/workouts/${first}`, { getWorkout })
-    await screen.findByText('Жим')
-    await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
+  it('redirects an old edit link to the same workout', async () => {
+    const { router } = pages(`/workouts/${first}/edit`)
+    await screen.findByRole('button', { name: /^Подход №1: Жим/ })
+    expect(router.state.location.pathname).toBe(`/workouts/${first}`)
+    expect(router.state.historyAction).toBe('REPLACE')
+  })
+
+  it('never exposes a cached workout when a fresh opening read returns 404', async () => {
+    pages(`/workouts/${first}`, { getWorkout: vi.fn().mockRejectedValue(new ApiError(404, undefined)) }, workout)
     await screen.findByText('Тренировка недоступна')
-    await waitFor(() => expect(client.getQueryData(workoutDetailQueryKey(first))).toBeUndefined())
-    expect(screen.queryByText('Жим')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Подход №1: Жим/ })).toBeNull()
   })
 
   it('confirms deletion, removes cached detail, and resets history', async () => {
     const { api, client } = pages(`/workouts/${first}`)
     const previousKey = [...exerciseHistoryQueryKey, workout.exercises[0].exerciseId, 'previous']
+    const monthKey = [...calendarQueryKey, '2026-12', 'Europe/Moscow']
+    client.setQueryData(monthKey, { month: '2026-12' })
     client.setQueryData(previousKey, { items: [workout] })
-    await openDeleteConfirmation()
+    const removeWorkout = await openDeleteConfirmation()
     let dialog = screen.getByRole('dialog')
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Отмена' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }))
     expect(api.deleteWorkout).not.toHaveBeenCalled()
     expect(client.getQueryData(previousKey)).toBeDefined()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Дополнительные действия' }))
+    expect(screen.getByText('8 повт.')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(removeWorkout))
     await openDeleteConfirmation()
     dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
     await screen.findByText('Тренировка удалена')
     expect(api.deleteWorkout).toHaveBeenCalledTimes(1)
     expect(client.getQueryData(previousKey)).toBeUndefined()
-    expect(client.getQueryData(['workouts', 'detail', first])).toBeUndefined()
+    expect(client.getQueryData(workoutDetailQueryKey(first))).toBeUndefined()
+    expect(client.getQueryState(monthKey)?.isInvalidated).toBe(true)
     await screen.findByText('10:00')
     expect(screen.queryByText('23:00')).toBeNull()
   })
