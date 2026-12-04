@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Workout } from '../../shared/api'
-import { initExercises, replaceExercise, validateExercises } from './model'
+import { blankSet, initExercises, replaceExercise, validateExercises, validateSet } from './model'
 
 const workout: Workout = { id: 'workout', startedAt: '2026-12-02T05:30:24.123456Z', exercises: [
   { id: 'entry', exerciseId: 'strength', name: 'Снимок', type: 'strength', sets: [{ type: 'strength' }, { type: 'strength', weightGrams: 0 }, { type: 'strength', repetitions: 2 }, { type: 'strength', repetitions: 8, weightGrams: 22501 }] },
@@ -20,6 +20,15 @@ describe('workout draft', () => {
     item.sets[0].seconds = '0'
     validateExercises([item], errors)
     expect(errors).toHaveProperty('/exercises/0/sets/0/durationSeconds')
+  })
+
+  it('marks the invalid time field in the dialog while accepting either field alone', () => {
+    const draft = blankSet()
+    expect(validateSet('cardio', { ...draft, seconds: '60' }).errors).toEqual({ seconds: expect.any(String) })
+    expect(validateSet('cardio', { ...draft, minutes: '-1' }).errors).toEqual({ minutes: expect.any(String) })
+    expect(validateSet('cardio', { ...draft, minutes: '10080', seconds: '1' }).errors).toEqual({ seconds: expect.any(String) })
+    expect(validateSet('cardio', { ...draft, minutes: '10080' })).toEqual({ value: { type: 'cardio', durationSeconds: 604800 }, errors: {} })
+    expect(validateSet('cardio', { ...draft, seconds: '1' })).toEqual({ value: { type: 'cardio', durationSeconds: 1 }, errors: {} })
   })
 
   it('preserves snapshot when selecting same exercise and resets sets on changing type', () => {
