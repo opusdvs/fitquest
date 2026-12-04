@@ -45,6 +45,12 @@ const apiFields: Record<SetField, string> = {
   seconds: 'durationSeconds', distance: 'distanceMeters',
 }
 
+export function changedSetFields(previous: SetInput, next: SetInput) {
+  return (Object.keys(apiFields) as SetField[])
+    .filter(field => previous[field] !== next[field])
+    .map(field => apiFields[field])
+}
+
 export function validateSet(type: Exercise['type'], set: SetInput) {
   const errors: Partial<Record<SetField, string>> = {}
   if (type === 'strength') {

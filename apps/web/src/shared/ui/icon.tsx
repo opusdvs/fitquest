@@ -11,6 +11,7 @@ type IconName =
   | 'circle-check'
   | 'dumbbell'
   | 'ellipsis-vertical'
+  | 'plus'
   | 'pencil'
   | 'history'
   | 'loader-circle'

@@ -168,11 +168,12 @@ describe('workout details and deletion', () => {
       .mockResolvedValue(updated)
     const { client } = pages(`/workouts/${first}`, { getWorkout, replaceWorkout: vi.fn().mockResolvedValue(updated) })
     fireEvent.click(await screen.findByRole('button', { name: 'Редактировать' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Жим/, expanded: false }))
-    await screen.findAllByLabelText('Повторения')
+    fireEvent.click(await screen.findByRole('button', { name: 'Подход №1: Жим' }))
+    await screen.findByLabelText('Повторения')
     void client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
     await waitFor(() => expect(getWorkout).toHaveBeenCalledTimes(3))
-    fireEvent.change(screen.getAllByLabelText('Повторения')[0], { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Повторения'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     await screen.findByRole('cell', { name: '12' })
     const signal = getWorkout.mock.calls[2][1]
@@ -195,10 +196,10 @@ describe('workout details and deletion', () => {
     pages(`/workouts/${first}`, { getWorkout })
     fireEvent.click(await screen.findByRole('button', { name: 'Редактировать' }))
     await screen.findByText('Загружаем тренировку…')
-    expect(screen.queryByLabelText('Повторения')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Подход №1: Жим' })).toBeNull()
     resolveFresh(newer)
-    fireEvent.click(await screen.findByRole('button', { name: /Жим/, expanded: false }))
-    expect((await screen.findAllByLabelText('Повторения'))[0]).toHaveProperty('value', '12')
+    fireEvent.click(await screen.findByRole('button', { name: 'Подход №1: Жим' }))
+    expect(await screen.findByLabelText('Повторения')).toHaveProperty('value', '12')
   })
 
   it.each([true, false])('preserves focus across a fresh edit read without stealing outside focus (%s)', async focusLoadingHeading => {
@@ -226,12 +227,14 @@ describe('workout details and deletion', () => {
       .mockResolvedValueOnce(workout)
       .mockRejectedValueOnce(new ApiError(404, undefined))
     const { client } = pages(`/workouts/${first}/edit`, { getWorkout })
-    fireEvent.click(await screen.findByRole('button', { name: /Жим/, expanded: false }))
-    const reps = (await screen.findAllByLabelText('Повторения'))[0]
+    fireEvent.click(await screen.findByRole('button', { name: 'Подход №1: Жим' }))
+    const reps = await screen.findByLabelText('Повторения')
     fireEvent.change(reps, { target: { value: '17' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
     await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
     await screen.findByText(/Тренировка больше недоступна/)
-    expect(screen.getAllByLabelText('Повторения')[0]).toHaveProperty('value', '17')
+    fireEvent.click(screen.getByRole('button', { name: 'Подход №1: Жим' }))
+    expect(screen.getByLabelText('Повторения')).toHaveProperty('value', '17')
   })
 
   it('clears a cached detail if a fresh read discovers removal', async () => {
