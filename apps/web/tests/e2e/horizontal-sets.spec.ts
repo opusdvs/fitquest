@@ -140,7 +140,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const lastActions = rows.last().getByRole('button', { name: 'Действия упражнения' })
     await expect(rows.last().getByRole('button', { name: /Действия истории|Вся история/ })).toHaveCount(0)
     const back = await button(page, 'Назад').boundingBox()
-    const remove = await button(page, 'Удалить тренировку').boundingBox()
+    const remove = await button(page, 'Действия тренировки').boundingBox()
     expect(remove!.x).toBeGreaterThan(back!.x + back!.width)
     expect(Math.abs((back!.y + back!.height / 2) - (remove!.y + remove!.height / 2))).toBeLessThan(1)
     await lastActions.click()

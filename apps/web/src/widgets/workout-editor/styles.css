@@ -233,3 +233,26 @@
   gap: var(--fq-space-inline-tight);
 }
 .exercise-card__popover .fq-button { justify-content: flex-start; }
+
+.workout-editor__add-icon { display: none; }
+
+@media (width < 1024px) {
+  .workout-editor[data-saved="true"] {
+    --workout-add-size: calc(var(--fq-size-control-min) + var(--fq-space-inline-standard));
+    padding-block-end: calc(var(--workout-add-size) + var(--fq-space-inline-standard));
+  }
+
+  .workout-editor[data-saved="true"] [data-add-exercise] {
+    position: fixed;
+    z-index: 1;
+    inset-inline-end: max(var(--fq-space-page-default), env(safe-area-inset-right));
+    inset-block-end: calc(var(--fq-bottom-actual, var(--fq-size-navigation-bottom)) + var(--fq-space-inline-standard));
+    inline-size: var(--workout-add-size);
+    block-size: var(--workout-add-size);
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .workout-editor[data-saved="true"] .workout-editor__add-label { display: none; }
+  .workout-editor[data-saved="true"] .workout-editor__add-icon { display: inline-flex; }
+}

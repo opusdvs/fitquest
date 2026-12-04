@@ -127,9 +127,9 @@
   border-radius: var(--fq-radius-control);
   font-variant-numeric: tabular-nums;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
-  gap: var(--fq-space-inline-standard);
-  padding: var(--fq-space-stack-standard) var(--fq-space-card-inset);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+  gap: var(--fq-space-inline-tight);
+  padding: var(--fq-space-inline-standard);
   background: var(--fq-color-bg-accent-subtle);
 }
 
@@ -148,7 +148,7 @@
 
 .workout-summary dd {
   margin: 0;
-  font-size: var(--fq-type-section-default-size);
-  font-weight: var(--fq-type-section-default-weight);
-  line-height: var(--fq-type-section-default-line-height);
+  font-size: var(--fq-type-body-default-size);
+  font-weight: var(--fq-type-body-numeric-weight);
+  line-height: var(--fq-type-body-default-line-height);
 }

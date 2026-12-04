@@ -187,6 +187,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await capture('calendar')
       await calendarLinks.last().click()
       await expect(page.getByText(name, { exact: true })).toBeVisible()
+      await button(page, 'Действия тренировки').click()
       await button(page, 'Удалить тренировку').click()
       const deleted = page.waitForResponse(response =>
         response.request().method() === 'DELETE' && response.url().endsWith(`/api/v1${secondPath}`))

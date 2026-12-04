@@ -8,6 +8,7 @@ import { ApiError, type Exercise, type ReplaceWorkoutInput, type Workout } from 
 import { localFields, offsetAtInstant, resolveLocalTime } from '../../shared/lib/workout-values'
 import { Button, ContentState, Dialog, Icon, Notice, Select, TextField } from '../../shared/ui'
 import { SetDialog } from './set-dialog'
+import { WorkoutActions } from './workout-actions'
 import { ExerciseCard } from './exercise-card'
 import { type SetInput, changedSetFields, initExercises, newExercise, replaceExercise, validateExercises, type DraftExercise, type Errors } from './model'
 import './styles.css'
@@ -310,11 +311,11 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, initialDate
   }
 
   return (
-    <section className="workout-editor">
+    <section className="workout-editor" data-saved={Boolean(workout)}>
       <h1 ref={headingRef} tabIndex={-1}>{workout ? 'Тренировка' : 'Новая тренировка'}</h1>
       {(onBack || onDelete) && <div className="workout-editor__toolbar">
         {onBack && <Button tone="text" onClick={onBack}><Icon name="chevron-left" size="small" /> Назад</Button>}
-        {workout && onDelete && <Button tone="danger" disabled={pending} onClick={onDelete}>Удалить тренировку</Button>}
+        {workout && onDelete && <WorkoutActions disabled={pending} onDelete={onDelete} />}
       </div>}
       {summary}
       <form ref={formRef} noValidate onSubmit={event => {
@@ -358,7 +359,10 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, initialDate
                 onCopy: sets => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets } : entry)),
               }} />
           ))}
-          <Button tone="secondary" data-add-exercise onClick={() => openPicker('new')}>Добавить упражнение</Button>
+          <Button tone="secondary" data-add-exercise aria-label="Добавить упражнение" aria-haspopup="dialog" onClick={() => openPicker('new')}>
+            <span className="workout-editor__add-label">Добавить упражнение</span>
+            {workout && <span className="workout-editor__add-icon"><Icon name="plus" /></span>}
+          </Button>
         </fieldset>
         {workout && pending && <p className="workout-editor__meta" role="status">Сохраняем изменения…</p>}
         {savedFeedback && !dirty && <Notice tone="success">{savedFeedback}</Notice>}

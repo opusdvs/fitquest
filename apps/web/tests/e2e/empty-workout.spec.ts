@@ -98,9 +98,12 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await updateWorkout(page, () => button(page, 'Удалить упражнение').click())
       await assertEmpty()
 
+      await button(page, 'Действия тренировки').click()
+
       await button(page, 'Удалить тренировку').click()
       await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click()
       await assertEmpty()
+      await button(page, 'Действия тренировки').click()
       await button(page, 'Удалить тренировку').click()
       await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
       await expect(page).toHaveURL(/\/workouts$/)

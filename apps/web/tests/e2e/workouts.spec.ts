@@ -103,6 +103,7 @@ test('смешанная тренировка, полная точность, р
   expect(changed.exercises[1]).toMatchObject({ id: expect.any(String), sets: [{ type: 'cardio', durationSeconds: 510, distanceMeters: 0 }] })
   await page.reload()
   await expect(setButton(page, 1, 'Жим гантелей')).toContainText('13 повт.')
+  await button(page, 'Действия тренировки').click()
   await action(page, 'Удалить тренировку').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -304,6 +305,7 @@ test('потерянный ответ DELETE: сохранённая запис�
     }
     await route.abort()
   })
+  await button(page, 'Действия тренировки').click()
   await action(page, 'Удалить тренировку').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()
