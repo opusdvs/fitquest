@@ -12,7 +12,7 @@ export function WorkoutActions({ disabled, onDelete }: { disabled: boolean; onDe
     function dismiss(event: Event) {
       if (event.target instanceof Node && !actions.current?.contains(event.target)) setOpen(false)
     }
-    function escape(event: KeyboardEvent) {
+    function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setOpen(false)
         trigger.current?.focus()
@@ -20,11 +20,11 @@ export function WorkoutActions({ disabled, onDelete }: { disabled: boolean; onDe
     }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('focusin', dismiss)
-    document.addEventListener('keydown', escape)
+    document.addEventListener('keydown', handleEscape)
     return () => {
       document.removeEventListener('pointerdown', dismiss)
       document.removeEventListener('focusin', dismiss)
-      document.removeEventListener('keydown', escape)
+      document.removeEventListener('keydown', handleEscape)
     }
   }, [open])
 
