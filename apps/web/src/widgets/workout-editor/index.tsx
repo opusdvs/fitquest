@@ -6,9 +6,16 @@ import { CreateExerciseDialog } from '../../features/create-exercise'
 import { SelectExercise } from '../../features/select-exercise'
 import { ApiError, type Exercise, type Workout } from '../../shared/api'
 import { localFields, offsetAtInstant, resolveLocalTime } from '../../shared/lib/workout-values'
-import { Button, Card, ContentState, Dialog, Icon, IconButton, Notice, NumberField, Select, TextField } from '../../shared/ui'
+import { Button, ContentState, Dialog, Icon, IconButton, Notice, NumberField, Select, TextField } from '../../shared/ui'
 import { blankSet, initExercises, newExercise, replaceExercise, validateExercises, type DraftExercise, type Errors } from './model'
 import './styles.css'
+
+const dateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' })
+const setPlural = new Intl.PluralRules('ru')
+function formatSetCount(count: number) {
+  const plural = setPlural.select(count)
+  return `${count} ${plural === 'one' ? 'подход' : plural === 'few' ? 'подхода' : 'подходов'}`
+}
 
 type Props = {
   api: WorkoutApi
@@ -26,6 +33,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   const [timeEdited, setTimeEdited] = useState(false)
   const [offset, setOffset] = useState('')
   const [items, setItems] = useState(() => initExercises(workout))
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [startOpen, setStartOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
@@ -71,6 +80,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   const choices = unchanged ? [] : resolveLocalTime(local.date, local.time, timeZone)
   const initialLocal = localFields(initialInstant, timeZone)
   const sameMinute = Boolean(workout && local.date === initialLocal.date && local.time === initialLocal.time)
+  const dateInstant = Date.parse(`${local.date}T00:00:00Z`)
+  const dateLabel = Number.isFinite(dateInstant) ? dateFormatter.format(dateInstant) : local.date || 'Выберите дату'
   const originalOffset = offsetAtInstant(initialInstant, timeZone)
   const effectiveOffset = offset || (sameMinute ? originalOffset : '')
   const originalTime = unchanged || (sameMinute && effectiveOffset === originalOffset)
@@ -87,6 +98,26 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     formRef.current?.querySelector<HTMLElement>(itemFocus)?.focus()
     setItemFocus(undefined)
   }, [itemFocus])
+
+  function addSet(item: DraftExercise) {
+    const set = blankSet()
+    changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets: [...entry.sets, set] } : entry))
+    setExpanded(previous => ({ ...previous, [item.key]: true }))
+    setItemFocus(`[data-set-key="${set.key}"] input`)
+  }
+
+  function showFieldErrors(next: Errors) {
+    setErrors(next)
+    if (next['/startedAt']) setStartOpen(true)
+    const open: Record<string, boolean> = {}
+    for (const path of Object.keys(next)) {
+      const match = /^\/exercises\/(\d+)(?:\/|$)/.exec(path)
+      const item = match && items[Number(match[1])]
+      if (item) open[item.key] = true
+    }
+    setExpanded(previous => ({ ...previous, ...open }))
+    setNeedsErrorFocus(true)
+  }
 
   function removeSet(item: DraftExercise, setIndex: number) {
     const next = item.sets[setIndex + 1] ?? item.sets[setIndex - 1]
@@ -110,7 +141,13 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     requestAnimationFrame(() => pickerOpener.current?.focus())
   }
   function selected(exercise: Exercise) {
-    changeItems(current => picker === 'new' ? [...current, newExercise(exercise)] : current.map(item => item.key === picker ? replaceExercise(item, exercise) : item))
+    if (picker === 'new') {
+      const item = newExercise(exercise)
+      changeItems(current => [...current, item])
+      setExpanded(previous => ({ ...previous, [item.key]: true }))
+    } else {
+      changeItems(current => current.map(item => item.key === picker ? replaceExercise(item, exercise) : item))
+    }
     closePicker()
   }
   function changeTime(field: 'date' | 'time', value: string) {
@@ -122,7 +159,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   }
   useEffect(() => {
     if (!needsErrorFocus || pending || blocker.state === 'blocked') return
-    const target = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>('[role="alert"][tabindex]')
+    const target = formRef.current?.querySelector<HTMLElement>('.workout-editor__body:not([hidden]) [aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>('[role="alert"][tabindex]')
     target?.focus()
     setNeedsErrorFocus(false)
   }, [needsErrorFocus, pending, blocker.state])
@@ -134,9 +171,9 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     const startedAt = originalTime ? initialInstant : choices.length === 1 ? choices[0].instant : choices.find(choice => choice.offset === effectiveOffset)?.instant
     if (!startedAt) next['/startedAt'] = choices.length > 1 ? 'Выберите смещение для этого времени.' : 'Проверьте дату и время. Это время может не существовать в выбранном часовом поясе.'
     const exercises = validateExercises(items, next)
-    setErrors(next)
     setMessage('')
-    if (Object.keys(next).length || !startedAt) { setNeedsErrorFocus(true); return }
+    if (Object.keys(next).length || !startedAt) { showFieldErrors(next); return }
+    setErrors({})
     busy.current = true
     setPending(true)
     setUnknown(false)
@@ -154,9 +191,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
         if (error.status === 422) {
           const mapped: Errors = {}
           for (const field of error.fieldErrors) if (field.location === 'body') mapped[field.field] = field.message
-          setErrors(mapped)
+          showFieldErrors(mapped)
           setMessage(error.message)
-          setNeedsErrorFocus(true)
         } else if (error.status === 404) {
           setMessage(workout ? 'Тренировка или выбранное упражнение недоступны. Проверьте выбранные упражнения.' : 'Выбранное упражнение недоступно. Проверьте упражнения.')
           setNeedsErrorFocus(true)
@@ -184,50 +220,69 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
         {message && <Notice tone="error" role="alert" tabIndex={-1}>{message}</Notice>}
         {unknown && <Notice tone="error" role="alert" tabIndex={-1}>Не удалось подтвердить сохранение. Проверьте запись перед повторной отправкой. <a href={workout ? `/workouts/${workout.id}` : '/workouts'} target="_blank" rel="noopener noreferrer">Проверить {workout ? 'тренировку' : 'историю'} (в новой вкладке)</a></Notice>}
         <fieldset className="workout-editor__fields" disabled={pending}>
-          <Card heading="Начало тренировки" className="workout-editor__start">
-            <p className="workout-editor__meta">Часовой пояс: {timeZone}</p>
-            <div className="workout-editor__datetime">
-              <TextField label="Дата" type="date" lang="ru" min="0001-01-01" max="9999-12-31" error={!local.date ? errors['/startedAt'] : undefined} value={local.date} onChange={event => changeTime('date', event.target.value)} required />
-              <TextField label="Время" type="time" lang="ru" value={local.time} onChange={event => changeTime('time', event.target.value)} required error={local.date && !(!unchanged && choices.length > 1) ? errors['/startedAt'] : undefined} />
+          <section className="workout-editor__panel">
+            <h2><button className="workout-editor__toggle" type="button" aria-expanded={startOpen} aria-controls="workout-start-fields" onClick={() => setStartOpen(!startOpen)}>
+              <span><span className="workout-editor__sr-context">Начало тренировки: </span>{dateLabel} · {local.time || 'Выберите время'}</span>
+              <Icon name={startOpen ? 'chevron-down' : 'chevron-right'} size="small" />
+            </button></h2>
+            {!startOpen && errors['/startedAt'] && <p className="workout-editor__error-summary">{errors['/startedAt']}</p>}
+            <div className="workout-editor__body" id="workout-start-fields" hidden={!startOpen}>
+              <p className="workout-editor__meta">Часовой пояс: {timeZone}</p>
+              <div className="workout-editor__datetime">
+                <TextField label="Дата" type="date" lang="ru" min="0001-01-01" max="9999-12-31" error={!local.date ? errors['/startedAt'] : undefined} value={local.date} onChange={event => changeTime('date', event.target.value)} required />
+                <TextField label="Время" type="time" lang="ru" value={local.time} onChange={event => changeTime('time', event.target.value)} required error={local.date && !(!unchanged && choices.length > 1) ? errors['/startedAt'] : undefined} />
+              </div>
+              {!unchanged && choices.length > 1 && <Select label="Смещение UTC" placeholder="Выберите смещение" value={effectiveOffset} onChange={event => { setOffset(event.target.value); setDirty(true); setErrors(previous => ({ ...previous, '/startedAt': '' })) }} required error={errors['/startedAt']} hint="Это локальное время встречается дважды.">
+                {choices.map(choice => <option key={choice.offset} value={choice.offset}>UTC{choice.offset}</option>)}
+              </Select>}
             </div>
-            {!unchanged && choices.length > 1 && <Select label="Смещение UTC" placeholder="Выберите смещение" value={effectiveOffset} onChange={event => { setOffset(event.target.value); setDirty(true); setErrors(previous => ({ ...previous, '/startedAt': '' })) }} required error={errors['/startedAt']} hint="Это локальное время встречается дважды.">
-              {choices.map(choice => <option key={choice.offset} value={choice.offset}>UTC{choice.offset}</option>)}
-            </Select>}
-          </Card>
+          </section>
           <h2>Упражнения</h2>
           {items.length === 0 && <ContentState state="empty" title="Добавьте первое упражнение" message="Выберите упражнение и запишите хотя бы один подход." />}
           {(errors.exercises || errors['/exercises']) && <Notice tone="error" role="alert" tabIndex={-1}>{errors.exercises || errors['/exercises']}</Notice>}
           {items.map((item, ei) => {
             const path = `/exercises/${ei}`
+            const firstError = Object.entries(errors).find(([field, message]) => message && (field === path || field.startsWith(`${path}/`)))?.[1]
             return (
-              <Card key={item.key} heading={<span id={`exercise-name-${item.key}`}>{item.name}</span>} headingLevel={3} className="workout-editor__exercise" data-exercise-key={item.key}>
-                <p className="workout-editor__meta workout-editor__exercise-meta">{exerciseTypeLabels[item.type]}</p>
-                {errors[path] || errors[`${path}/exerciseId`] || errors[`${path}/id`] || errors[`${path}/sets`] ? <Notice tone="error" role="alert" tabIndex={-1}>{errors[path] || errors[`${path}/exerciseId`] || errors[`${path}/id`] || errors[`${path}/sets`]}</Notice> : null}
-                {item.sets.map((set, si) => {
-                  const base = `${path}/sets/${si}`
-                  const change = (field: keyof typeof set, value: string, errorField: string) => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets: entry.sets.map(row => row.key === set.key ? { ...row, [field]: value } : row) } : entry), `${base}/${errorField}`)
-                  return (
-                    <fieldset className="workout-editor__set" key={set.key} data-type={item.type} data-set-key={set.key}>
-                      <legend>Подход {si + 1}<span className="workout-editor__sr-context">: {item.name}</span></legend>
-                      {item.type === 'strength' ? <>
-                        <NumberField label="Повторения" value={set.repetitions} required error={errors[`${base}/repetitions`]} onChange={event => change('repetitions', event.target.value, 'repetitions')} />
-                        <NumberField label="Вес" kind="decimal" unit="кг" value={set.weight} required error={errors[`${base}/weightGrams`]} onChange={event => change('weight', event.target.value, 'weightGrams')} />
-                      </> : <>
-                        <NumberField label="Минуты" value={set.minutes} error={errors[`${base}/durationSeconds`]} onChange={event => change('minutes', event.target.value, 'durationSeconds')} />
-                        <NumberField label="Секунды" value={set.seconds} error={errors[`${base}/durationSeconds`]} onChange={event => change('seconds', event.target.value, 'durationSeconds')} />
-                        <div className="workout-editor__distance"><NumberField label="Дистанция" kind="decimal" unit="км" value={set.distance} error={errors[`${base}/distanceMeters`]} onChange={event => change('distance', event.target.value, 'distanceMeters')} /></div>
-                      </>}
-                      <IconButton label={`Удалить подход ${si + 1}`} aria-describedby={`exercise-name-${item.key}`} icon={<Icon name="trash-2" />} onClick={() => removeSet(item, si)} />
-                      {errors[base] || errors[`${base}/type`] ? <Notice tone="error" role="alert" tabIndex={-1}>{errors[base] || errors[`${base}/type`]}</Notice> : null}
-                    </fieldset>
-                  )
-                })}
-                <div className="workout-editor__exercise-actions">
-                  <Button tone="text" data-add-set={item.key} onClick={() => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets: [...entry.sets, blankSet()] } : entry))}>Добавить подход</Button>
-                  <IconButton label="Заменить упражнение" aria-describedby={`exercise-name-${item.key}`} icon={<Icon name="arrow-right" />} onClick={() => openPicker(item.key)} />
-                  <IconButton label="Удалить упражнение" aria-describedby={`exercise-name-${item.key}`} icon={<Icon name="trash-2" />} onClick={() => removeExercise(item, ei)} />
+              <section key={item.key} className="workout-editor__panel" data-exercise-key={item.key}>
+                <div className="workout-editor__row">
+                  <h3><button type="button" className="workout-editor__toggle" aria-expanded={Boolean(expanded[item.key])} aria-controls={`exercise-fields-${item.key}`}
+                    onClick={() => setExpanded(previous => ({ ...previous, [item.key]: !previous[item.key] }))}>
+                    <Icon name={expanded[item.key] ? 'chevron-down' : 'chevron-right'} size="small" />
+                    <span><span id={`exercise-name-${item.key}`}>{item.name}</span>
+                      <span className="workout-editor__count">{formatSetCount(item.sets.length)}</span></span>
+                  </button></h3>
+                  <IconButton label="Добавить подход" data-add-set={item.key} aria-describedby={`exercise-name-${item.key}`} icon={<span aria-hidden="true">+</span>} onClick={() => addSet(item)} />
                 </div>
-              </Card>
+                {!expanded[item.key] && firstError && <p className="workout-editor__error-summary">{firstError}</p>}
+                <div className="workout-editor__body" id={`exercise-fields-${item.key}`} hidden={!expanded[item.key]}>
+                  <p className="workout-editor__meta workout-editor__exercise-meta">{exerciseTypeLabels[item.type]}</p>
+                  {errors[path] || errors[`${path}/exerciseId`] || errors[`${path}/id`] || errors[`${path}/sets`] ? <Notice tone="error" role="alert" tabIndex={-1}>{errors[path] || errors[`${path}/exerciseId`] || errors[`${path}/id`] || errors[`${path}/sets`]}</Notice> : null}
+                  {item.sets.map((set, si) => {
+                    const base = `${path}/sets/${si}`
+                    const change = (field: keyof typeof set, value: string, errorField: string) => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets: entry.sets.map(row => row.key === set.key ? { ...row, [field]: value } : row) } : entry), `${base}/${errorField}`)
+                    return (
+                      <fieldset className="workout-editor__set" key={set.key} data-type={item.type} data-set-key={set.key}>
+                        <legend>Подход {si + 1}<span className="workout-editor__sr-context">: {item.name}</span></legend>
+                        {item.type === 'strength' ? <>
+                          <NumberField label="Повторения" value={set.repetitions} required error={errors[`${base}/repetitions`]} onChange={event => change('repetitions', event.target.value, 'repetitions')} />
+                          <NumberField label="Вес" kind="decimal" unit="кг" value={set.weight} required error={errors[`${base}/weightGrams`]} onChange={event => change('weight', event.target.value, 'weightGrams')} />
+                        </> : <>
+                          <NumberField label="Минуты" value={set.minutes} error={errors[`${base}/durationSeconds`]} onChange={event => change('minutes', event.target.value, 'durationSeconds')} />
+                          <NumberField label="Секунды" value={set.seconds} error={errors[`${base}/durationSeconds`]} onChange={event => change('seconds', event.target.value, 'durationSeconds')} />
+                          <div className="workout-editor__distance"><NumberField label="Дистанция" kind="decimal" unit="км" value={set.distance} error={errors[`${base}/distanceMeters`]} onChange={event => change('distance', event.target.value, 'distanceMeters')} /></div>
+                        </>}
+                        <IconButton label={`Удалить подход ${si + 1}`} aria-describedby={`exercise-name-${item.key}`} icon={<Icon name="trash-2" />} onClick={() => removeSet(item, si)} />
+                        {errors[base] || errors[`${base}/type`] ? <Notice tone="error" role="alert" tabIndex={-1}>{errors[base] || errors[`${base}/type`]}</Notice> : null}
+                      </fieldset>
+                    )
+                  })}
+                  <div className="workout-editor__exercise-actions">
+                    <IconButton label="Заменить упражнение" aria-describedby={`exercise-name-${item.key}`} icon={<Icon name="arrow-right" />} onClick={() => openPicker(item.key)} />
+                    <IconButton label="Удалить упражнение" aria-describedby={`exercise-name-${item.key}`} icon={<Icon name="trash-2" />} onClick={() => removeExercise(item, ei)} />
+                  </div>
+                </div>
+              </section>
             )
           })}
           <Button tone="secondary" data-add-exercise onClick={() => openPicker('new')}>Добавить упражнение</Button>

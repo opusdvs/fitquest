@@ -64,6 +64,7 @@ async function createExercise(page: Page) {
 async function createWorkout(page: Page, exercise: string, date: string, time: string, offset?: string) {
   await nav(page, 'История').click()
   await button(page, 'Записать тренировку').click()
+  await page.getByRole('button', { name: /Начало тренировки/ }).click()
   await page.getByLabel('Дата', { exact: true }).fill(date)
   await page.getByLabel('Время', { exact: true }).fill(time)
   await button(page, 'Добавить упражнение').click()
@@ -165,6 +166,7 @@ test('календарь реальных тренировок: DST, ссылк�
   await workouts(page).nth(1).click()
   await expect(page).toHaveURL(new RegExp(`${second}$`))
   await button(page, 'Редактировать').click()
+  await page.getByRole('button', { name: /Начало тренировки/ }).click()
   await page.getByLabel('Дата', { exact: true }).fill('2026-10-26')
   const changed = page.waitForResponse(response => response.request().method() === 'PATCH' && response.url().includes('/api/v1/workouts/'))
   await button(page, 'Сохранить').click()

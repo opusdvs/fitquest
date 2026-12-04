@@ -52,8 +52,41 @@ function field(label: string, value: string) {
 }
 
 describe('workout editor', () => {
+  it('adds a focused set from a collapsed exercise and reopens invalid drafts', async () => {
+    setup(workout)
+    const toggle = screen.getByRole('button', { name: /Жим гантелей/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('group', { name: /Подход 1/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить подход' }))
+    const repetitions = within(screen.getByRole('group', { name: /Подход 2/ })).getByLabelText('Повторения')
+    await waitFor(() => expect(document.activeElement).toBe(repetitions))
+    fireEvent.change(repetitions, { target: { value: '12' } })
+    fireEvent.click(toggle)
+    expect(toggle.textContent).toContain('2 подхода')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    const set = screen.getByRole('group', { name: /Подход 2/ })
+    expect((within(set).getByLabelText('Повторения') as HTMLInputElement).value).toBe('12')
+    await waitFor(() => expect(document.activeElement).toBe(within(set).getByLabelText('Вес')))
+  })
+
+  it('opens a saved exercise rejected by the API and keeps its error visible when collapsed', async () => {
+    const message = 'Проверьте вес подхода.'
+    const error = new ApiError(422, {
+      code: 'validation_failed', message: 'Проверьте поля.', requestId: 'request',
+      fieldErrors: [{ location: 'body', field: '/exercises/0/sets/0/weightGrams', message }],
+    })
+    setup(workout, { replaceWorkout: vi.fn().mockRejectedValue(error) })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    const toggle = screen.getByRole('button', { name: /Жим гантелей/ })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Вес')))
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(toggle)
+    expect(screen.getAllByText(message).some(node => !node.closest('[hidden]'))).toBe(true)
+  })
+
   it('creates mixed workout, validates precision, preserves optional distance and navigates after save', async () => {
     const { api, saved } = setup()
+    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
     field('Дата', '2026-12-02')
     field('Время', '08:30')
     await add(exercise.name)
@@ -78,6 +111,7 @@ describe('workout editor', () => {
 
   it('provides exercise context and keeps keyboard focus after removal', async () => {
     setup(workout)
+    fireEvent.click(screen.getByRole('button', { name: /Жим гантелей/ }))
     const group = screen.getByRole('group', { name: 'Подход 1: Жим гантелей' })
     expect(within(group).getByLabelText('Вес')).toBeTruthy()
     const removeSet = within(group).getByRole('button', { name: 'Удалить подход 1' })
@@ -93,6 +127,7 @@ describe('workout editor', () => {
 
   it('preserves exact instant and historical id on unchanged time', async () => {
     const { api, saved } = setup(workout)
+    fireEvent.click(screen.getByRole('button', { name: /Жим гантелей/ }))
     field('Повторения', '12')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
@@ -101,6 +136,7 @@ describe('workout editor', () => {
 
   it('allows explicit alternate offset after editing fold and rejects gap', async () => {
     const { api } = setup(workout)
+    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
     field('Дата', '2026-03-29')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     expect(api.replaceWorkout).not.toHaveBeenCalled()
@@ -114,6 +150,7 @@ describe('workout editor', () => {
 
   it('preserves draft on unknown result and confirms browser back', async () => {
     const { api, router } = setup(workout, { replaceWorkout: vi.fn(async () => { throw new ApiError(0, undefined) }) })
+    fireEvent.click(screen.getByRole('button', { name: /Жим гантелей/ }))
     field('Повторения', '10')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     expect(await screen.findByRole('link', { name: /Проверить тренировку/ })).toBeTruthy()
@@ -130,6 +167,7 @@ describe('workout editor', () => {
   })
   it('treats gateway errors as unknown and focuses the check action notice', async () => {
     const { api } = setup(workout, { replaceWorkout: vi.fn(async () => { throw new ApiError(502, undefined) }) })
+    fireEvent.click(screen.getByRole('button', { name: /Жим гантелей/ }))
     field('Повторения', '9')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     const check = await screen.findByRole('link', { name: /Проверить тренировку/ })
@@ -144,6 +182,7 @@ describe('workout editor', () => {
     let resolveSave: (value: Workout) => void = () => undefined
     const response = new Promise<Workout>(resolve => { resolveSave = resolve })
     const { router, saved } = setup(workout, { replaceWorkout: vi.fn(() => response) })
+    fireEvent.click(screen.getByRole('button', { name: /Жим гантелей/ }))
     field('Повторения', '9')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     void router.navigate(-1)
@@ -157,6 +196,7 @@ describe('workout editor', () => {
 
   it('preserves precise original instant when re-entering the same wall-clock time', async () => {
     const { api } = setup(workout)
+    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
     field('Дата', '2026-10-24')
     field('Дата', '2026-10-25')
     expect((screen.getByLabelText('Смещение UTC') as HTMLSelectElement).value).toBe('+03:00')

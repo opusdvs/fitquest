@@ -291,15 +291,17 @@ function WorkoutDetails({ api, timeZone, id }: Props & { id: string }) {
         <p className="workout-time-zone">{timeZone}</p>
         {query.isRefetchError && deleteState === 'closed' && <ContentState state="refresh-error" title="Не удалось обновить тренировку"
           action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
-        {workout.exercises.map(exercise => <Card key={exercise.id} heading={exercise.name} className="workout-exercise-detail">
-          <p className="workout-exercise-type">{exerciseTypeLabels[exercise.type]}</p>
-          <ol className="workout-set-list">
-            {exercise.sets.map((set, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: The API returns ordered, read-only sets without IDs or row-local state.
-              <li key={index}><ListRow title={`Подход ${index + 1}`} metadata={formatSet(set)} /></li>
-            ))}
-          </ol>
-        </Card>)}
+        <div className="workout-detail-exercises">
+          {workout.exercises.map(exercise => <Card key={exercise.id} heading={exercise.name} className="workout-exercise-detail">
+            <p className="workout-exercise-type">{exerciseTypeLabels[exercise.type]}</p>
+            <ol className="workout-set-list">
+              {exercise.sets.map((set, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: The API returns ordered, read-only sets without IDs or row-local state.
+                <li key={index}><ListRow title={`Подход ${index + 1}`} metadata={formatSet(set)} /></li>
+              ))}
+            </ol>
+          </Card>)}
+        </div>
         <Button ref={deleteTrigger} tone="danger" className="workout-delete-action" onClick={() => setDeleteState('confirm')}>Удалить тренировку</Button>
         {deleteState !== 'closed' && <Dialog open layout="wide" initialFocusRef={cancelRef}
           closeOnEscape={!busy && !verifying} onClose={closeDialog}

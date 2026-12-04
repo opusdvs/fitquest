@@ -4,7 +4,7 @@
 .calendar-workouts {
   display: grid;
   min-inline-size: 0;
-  gap: var(--fq-space-stack-roomy);
+  gap: var(--fq-space-inline-standard);
   align-items: start;
 }
 

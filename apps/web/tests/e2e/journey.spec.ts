@@ -107,6 +107,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
       await nav(page, 'История').click()
       await button(page, 'Записать тренировку').click()
+      await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
       await page.getByLabel('Время', { exact: true }).fill('12:15')
       await button(page, 'Добавить упражнение').click()
@@ -147,6 +148,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByText(name, { exact: true })).toBeVisible()
       await expect(page.getByText(/12[,.]345/)).toBeVisible()
       await button(page, 'Редактировать').click()
+      await page.getByRole('button', { name: new RegExp(name), expanded: false }).click()
       await expect(page.getByLabel(/Повторения/).nth(1)).toHaveValue('10')
       await page.getByLabel(/Вес/).nth(1).fill('21,5')
       const changed = page.waitForResponse(response =>
@@ -158,6 +160,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByText(/21[,.]5/)).toBeVisible()
       await nav(page, 'История').click()
       await button(page, 'Записать тренировку').click()
+      await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
       await page.getByLabel('Время', { exact: true }).fill('14:00')
       await button(page, 'Добавить упражнение').click()
