@@ -4,7 +4,7 @@ Production-конфигурация находится в `deploy/production/`, 
 `fitquest-prod`. Это отдельный стек, не обновление Development
 (`fitquest-public-stage`). Целевой сервер `prod-fitquest` и домен `prod.fitquest.buildbyte.ru` согласованы;
 [аудит 8.7](production-server-audit.md) подтвердил минимальный профиль.
-[Подготовка сервера 8.8](production-server-setup.md) завершена; фактическая выкладка — задача 8.12 после 8.9–8.11.
+[Подготовка сервера 8.8](production-server-setup.md) завершена; фактическая выкладка — задача 8.12. Мониторинг и нагрузочная проверка перенесены в FQ-505 и FQ-507 (v0.2.0). Автоматизация резервирования перенесена в [FQ-504 (v0.2.0)](../roadmap/v0.2.0.md#fq-504-резервное-копирование-production); до неё действует ручной регламент.
 Использовать проверенный checkout в `~/fitquest-production/checkout`,
 манифест в `~/fitquest-production/state` и sudo для Docker-команд.
 Не перегенерировать существующие секреты; HTTPS до 8.13 разрешён
