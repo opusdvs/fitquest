@@ -13,7 +13,7 @@ const weekdays = [
   ['Пт', 'Пятница'], ['Сб', 'Суббота'], ['Вс', 'Воскресенье'],
 ] as const
 const arrowOffsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
-type CalendarView = { search: string; workoutId: string }
+type CalendarView = { search: string; workoutId?: string }
 
 type GridProps = {
   month: string
@@ -104,9 +104,9 @@ export function CalendarPage({ api, timeZone }: { api: CalendarApi; timeZone: st
       client.removeQueries({ queryKey: calendarViewQueryKey })
       return
     }
-    if (query.isFetching || !days) return
+    if (position.workoutId && (query.isFetching || !days)) return
     const frame = window.requestAnimationFrame(() => {
-      const row = document.getElementById(`calendar-workout-${position.workoutId}`)
+      const row = document.getElementById(position.workoutId ? `calendar-workout-${position.workoutId}` : 'calendar-create-workout')
       const target = row ?? document.getElementById(`calendar-day-${day}`)
       target?.focus()
       view.current = undefined
@@ -138,6 +138,11 @@ export function CalendarPage({ api, timeZone }: { api: CalendarApi; timeZone: st
     void navigate(`/workouts/${id}`, { state: { from: `/calendar?${canonicalSearch}` } })
   }
 
+  function startWorkout() {
+    client.setQueryData(calendarViewQueryKey, { search: canonicalSearch } satisfies CalendarView)
+    void navigate('/workouts/new', { state: { from: `/calendar?${canonicalSearch}` } })
+  }
+
   const retry = <Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>
   return <section className="calendar-page">
     <h1>Календарь</h1>
@@ -151,15 +156,16 @@ export function CalendarPage({ api, timeZone }: { api: CalendarApi; timeZone: st
       </Card>
       <section className="calendar-results" aria-labelledby="calendar-results-title">
         <h2 id="calendar-results-title">{day ? dayTitle(Temporal.PlainDate.from(day)) : 'Тренировки дня'}</h2>
+        {day && <Button id="calendar-create-workout" onClick={startWorkout}>Создать тренировку</Button>}
         {!days && query.isFetching && <ContentState state="loading" title="Загружаем месяц…" message="Данные появятся после загрузки." />}
         {!days && !query.isFetching && query.isError && <ContentState state="error" title="Не удалось загрузить месяц"
           message="Проверьте соединение и повторите." action={retry} />}
         {days && query.isFetching && <ContentState state="loading" title="Обновляем месяц…" message="Показанные записи остаются доступны." />}
         {days && query.isRefetchError && <ContentState state="refresh-error" title="Не удалось обновить месяц"
           message="Показанные записи остаются доступны." action={retry} />}
-        {days && !days.length && <ContentState state="empty" title="В этом месяце нет тренировок" message="Выберите другой месяц." />}
+        {days && !days.length && !day && <ContentState state="empty" title="В этом месяце нет тренировок" message="Выберите день для записи тренировки." />}
         {!!days?.length && !day && <ContentState state="empty" title="Выберите день" message="Тренировки появятся здесь." />}
-        {days && day && !workouts.length && <ContentState state="empty" title="В этот день нет тренировок" message="Выберите другую дату." />}
+        {days && day && !workouts.length && <ContentState state="empty" title="В этот день нет тренировок" message="Запишите тренировку на выбранную дату." />}
         {!!workouts.length && <ul className="calendar-workouts" aria-label="Тренировки дня">
           {workouts.map(workout => <li key={workout.id}>
             <ListRow variant="link" id={`calendar-workout-${workout.id}`} href={`/workouts/${workout.id}`} title="Тренировка"

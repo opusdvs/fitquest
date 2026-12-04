@@ -31,6 +31,7 @@ function renderCalendar(path = '/calendar?month=2026-10&day=2026-10-25', getCale
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter([
     { path: '/calendar', element: <CalendarPage api={api} timeZone={zone} /> },
+    { path: '/workouts/new', element: <h1>Новая тренировка</h1> },
     { path: '/workouts/:workoutId', element: <h1>Тренировка</h1> },
   ], { initialEntries: [path] })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
@@ -67,6 +68,22 @@ describe('calendar dates', () => {
 })
 
 describe('calendar page', () => {
+  it.each(['2026-10-25', '2026-10-24', '2026-11-01'])('opens creation for selected day %s', async day => {
+    const search = `month=${day.slice(0, 7)}&day=${day}`
+    const { router } = renderCalendar(`/calendar?${search}`)
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тренировку' }))
+    expect(await screen.findByRole('heading', { name: 'Новая тренировка' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/workouts/new')
+    expect(router.state.location.state).toEqual({ from: `/calendar?${search}` })
+    await act(async () => { await router.navigate(-1) })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Создать тренировку' })))
+  })
+
+  it('requires a selected day before starting a workout', () => {
+    renderCalendar('/calendar?month=2026-10')
+    expect(screen.queryByRole('button', { name: 'Создать тренировку' })).toBeNull()
+  })
+
   it('shows distinct links even with identical local times and passes the precise return URL', async () => {
     const { router, api } = renderCalendar()
     const list = await screen.findByRole('list', { name: 'Тренировки дня' })

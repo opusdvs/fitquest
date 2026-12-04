@@ -25,6 +25,7 @@ type Props = {
   exerciseApi: ExerciseApi
   timeZone: string
   workout?: Workout
+  initialDate?: string
   focusHeadingOnMount?: boolean
   onBack?: () => void
   onDelete?: () => void
@@ -35,9 +36,12 @@ type Props = {
   onCancel?: () => void
 }
 
-export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadingOnMount, onSaved, onCancel, onBack, onDelete, onEditingChange, savedFeedback, summary }: Props) {
+export function WorkoutEditor({ api, exerciseApi, timeZone, workout, initialDate, focusHeadingOnMount, onSaved, onCancel, onBack, onDelete, onEditingChange, savedFeedback, summary }: Props) {
   const [initialInstant, setInitialInstant] = useState(() => workout?.startedAt ?? new Date().toISOString())
-  const [local, setLocal] = useState(() => localFields(initialInstant, timeZone))
+  const [local, setLocal] = useState(() => {
+    const fields = localFields(initialInstant, timeZone)
+    return !workout && initialDate ? { ...fields, date: initialDate } : fields
+  })
   const [timeEdited, setTimeEdited] = useState(false)
   const [offset, setOffset] = useState('')
   const [items, setItems] = useState(() => initExercises(workout))
@@ -81,9 +85,12 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     if (previousZone.current !== timeZone) {
       previousZone.current = timeZone
       setOffset('')
-      if (!timeEdited) setLocal(localFields(initialInstant, timeZone))
+      if (!timeEdited) {
+        const fields = localFields(initialInstant, timeZone)
+        setLocal(!workout && initialDate ? { ...fields, date: initialDate } : fields)
+      }
     }
-  }, [timeZone, timeEdited, initialInstant])
+  }, [timeZone, timeEdited, initialInstant, initialDate, workout])
 
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     !allowLeave.current && (dirty || busy.current) && currentLocation.pathname !== nextLocation.pathname)
