@@ -35,6 +35,7 @@ function catalog(path = '/exercises', overrides: Partial<ExerciseApi> = {}) {
   const api: ExerciseApi = {
     listCategories: vi.fn(async () => categories),
     listExercises: vi.fn(async categoryId => items.filter(item => !categoryId || item.categoryId === categoryId)),
+    listExerciseHistory: vi.fn(async () => ({ items: [] })),
     createExercise: vi.fn(async body => {
       const exercise: Exercise = { ...body, id: 'created', scope: 'personal' }
       items.push(exercise)

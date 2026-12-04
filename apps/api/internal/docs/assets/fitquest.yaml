@@ -216,6 +216,50 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /exercises/{exerciseId}/history:
+    get:
+      operationId: listExerciseHistory
+      tags: [Exercises]
+      summary: Получить историю выполнения упражнения
+      description: >-
+        Возвращает тренировки текущего пользователя в порядке убывания времени начала и идентификатора.
+        Каждая тренировка представлена один раз и содержит только выполнения указанного упражнения
+        с результатами. Порядок выполнений и подходов сохранён. Полностью пустые подходы пропускаются,
+        частичные значения и вес 0 кг сохраняются. При отсутствии результатов items пуст.
+        Для поиска предыдущего выполнения передайте before, excludeWorkoutId при редактировании и limit=1.
+      parameters:
+        - name: exerciseId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Identifier'
+        - name: from
+          in: query
+          description: Включать тренировки, начавшиеся с этого момента.
+          schema:
+            $ref: '#/components/schemas/WorkoutInstant'
+        - name: before
+          in: query
+          description: Включать тренировки, начавшиеся строго раньше этого момента.
+          schema:
+            $ref: '#/components/schemas/WorkoutInstant'
+        - name: excludeWorkoutId
+          in: query
+          description: Исключить указанную тренировку.
+          schema:
+            $ref: '#/components/schemas/Identifier'
+        - $ref: '#/components/parameters/HistoryLimit'
+        - $ref: '#/components/parameters/HistoryCursor'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExerciseHistory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /workouts:
     get:
       operationId: listWorkouts
@@ -783,6 +827,30 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/WorkoutExercise'
+    ExerciseHistoryEntry:
+      type: object
+      required: [workoutId, startedAt, exercises]
+      properties:
+        workoutId:
+          $ref: '#/components/schemas/Identifier'
+        startedAt:
+          $ref: '#/components/schemas/WorkoutInstant'
+        exercises:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WorkoutExercise'
+    ExerciseHistory:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExerciseHistoryEntry'
+        nextCursor:
+          description: Курсор следующей страницы. Поле отсутствует в конце истории.
+          $ref: '#/components/schemas/HistoryCursor'
     WorkoutSummary:
       type: object
       required: [id, startedAt]
@@ -1002,6 +1070,17 @@ components:
             name: Жим гантелей
             type: strength
             scope: personal
+    ExerciseHistory:
+      description: Страница истории выполнения упражнения.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ExerciseHistory'
     WorkoutHistory:
       description: Страница истории тренировок.
       headers:

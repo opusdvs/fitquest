@@ -58,6 +58,8 @@ export function createAccountsRuntime(
       exerciseApi.listCategories(token, requestSignal), signal),
     listExercises: (categoryId, signal) => session.authorized((token, requestSignal) =>
       exerciseApi.listExercises(categoryId, token, requestSignal), signal),
+    listExerciseHistory: (exerciseId, query, signal) => session.authorized((token, requestSignal) =>
+      exerciseApi.listExerciseHistory(exerciseId, query, token, requestSignal), signal),
     createExercise: (body) => session.authorized((token, signal) =>
       exerciseApi.createExercise(body, token, signal)),
   }

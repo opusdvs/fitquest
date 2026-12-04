@@ -19,7 +19,7 @@ beforeAll(() => {
 })
 afterEach(cleanup)
 
-function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}) {
+function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exerciseOverrides: Partial<ExerciseApi> = {}) {
   const api: WorkoutApi = {
     listWorkouts: vi.fn(async () => ({ items: [] })),
     getWorkout: vi.fn(async () => workout),
@@ -29,9 +29,11 @@ function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}) {
     ...overrides,
   }
   const exerciseApi: ExerciseApi = {
+    listExerciseHistory: vi.fn(async () => ({ items: [] })),
     listCategories: vi.fn(async () => [{ id: 'cat', code: 'cat', name: 'Общие' }]),
     listExercises: vi.fn(async () => [exercise, cardio]),
     createExercise: vi.fn(async body => ({ ...body, id: 'personal', scope: 'personal' })),
+    ...exerciseOverrides,
   }
   const saved = vi.fn()
   const router = createMemoryRouter([
@@ -250,4 +252,59 @@ describe('workout editor', () => {
     await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, expect.objectContaining({ startedAt: workout.startedAt })))
   })
 
+})
+
+describe('exercise history in the workout editor', () => {
+  const prior = {
+    workoutId: 'earlier',
+    startedAt: '2026-10-24T21:15:00Z',
+    exercises: [{ ...workout.exercises[0], sets: [{ type: 'strength' as const, weightGrams: 0 }] }],
+  }
+  it('uses exact cutoff and excludes the open workout, confirms before overwriting and preserves missing fields', async () => {
+    const listExerciseHistory = vi.fn(async () => ({ items: [prior] }))
+    const { api } = setup(workout, {}, { listExerciseHistory })
+    fireEvent.click(screen.getByRole('button', { name: /Жим гантелей/ }))
+    const panel = within(screen.getByRole('region', { name: 'Прошлое выполнение' }))
+    const copy = await panel.findByRole('button', { name: 'Скопировать подходы' })
+    expect(listExerciseHistory).toHaveBeenCalledWith(exercise.id, {
+      before: workout.startedAt, excludeWorkoutId: workout.id, limit: 1,
+    }, expect.any(AbortSignal))
+    expect(panel.getByText('0 кг')).toBeTruthy()
+    expect(panel.getByText(/00:15/)).toBeTruthy()
+    fireEvent.click(copy)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Отмена' }))
+    expect((screen.getByLabelText('Вес') as HTMLInputElement).value).toBe('10')
+    fireEvent.click(copy)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Заменить' }))
+    expect((screen.getByLabelText('Вес') as HTMLInputElement).value).toBe('0')
+    expect((screen.getByLabelText('Повторения') as HTMLInputElement).value).toBe('8')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith('w', expect.objectContaining({
+      exercises: [{ id: 'old', exerciseId: 's', sets: [{ type: 'strength', repetitions: 8, weightGrams: 0 }] }],
+    })))
+  })
+
+  it('opens the full list even for a first performance, filters in profile time and follows its cursor', async () => {
+    const listExerciseHistory = vi.fn<ExerciseApi['listExerciseHistory']>(async (_, query) => {
+      if (query.limit === 1) return { items: [] }
+      if (query.cursor) return { items: [prior, { ...prior, workoutId: 'older', startedAt: '2026-10-03T11:00:00Z' }] }
+      return { items: [prior], nextCursor: 'page-two' }
+    })
+    setup(workout, {}, { listExerciseHistory })
+    fireEvent.click(screen.getByRole('button', { name: /Жим гантелей/ }))
+    await screen.findByText('До этой тренировки записанных результатов нет.')
+    fireEvent.click(screen.getByRole('button', { name: 'Вся история' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'История упражнения: Жим гантелей' }))
+    fireEvent.change(dialog.getByLabelText('С даты'), { target: { value: '2026-10-01' } })
+    fireEvent.change(dialog.getByLabelText('По дату'), { target: { value: '2026-10-25' } })
+    fireEvent.click(await dialog.findByRole('button', { name: 'Показать ещё' }))
+    await waitFor(() => expect(listExerciseHistory).toHaveBeenCalledWith('s', {
+      excludeWorkoutId: 'w', from: '2026-09-30T21:00:00Z', before: '2026-10-25T22:00:00Z', cursor: 'page-two',
+    }, expect.any(AbortSignal)))
+    await dialog.findByText(/14:00/)
+    expect(dialog.getAllByText(/00:15/)).toHaveLength(1)
+    fireEvent.change(dialog.getByLabelText('По дату'), { target: { value: '2026-09-21' } })
+    expect(dialog.getByRole('alert').textContent).toContain('Проверьте даты')
+    expect(dialog.queryByText(/14:00/)).toBeNull()
+  })
 })

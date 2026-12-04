@@ -27,6 +27,7 @@ func NewWorkouts(config Config, authService *auth.Service, service workouts.Serv
 func (h *Workouts) RegisterRoutes(mux *http.ServeMux) {
 	const path = BasePath + "/workouts"
 	const detail = path + "/{workoutId}"
+	mux.HandleFunc("GET "+BasePath+"/exercises/{exerciseId}/history", h.protected(h.exerciseHistory))
 	mux.HandleFunc("GET "+path, h.protected(h.list))
 	mux.HandleFunc("POST "+path, h.mutation(h.protected(h.create)))
 	mux.HandleFunc("GET "+detail, h.protected(h.get))
@@ -140,8 +141,17 @@ func writeWorkoutError(w http.ResponseWriter, r *http.Request, err error) bool {
 }
 
 func writeWorkout(w http.ResponseWriter, status int, item workouts.Workout) {
-	result := api.Workout{Id: item.ID, StartedAt: item.StartedAt.UTC(), Exercises: make([]api.WorkoutExercise, 0, len(item.Exercises))}
-	for _, exercise := range item.Exercises {
+	exercises, err := encodeWorkoutExercises(item.Exercises)
+	if err != nil {
+		WriteInternalError(w)
+		return
+	}
+	writeJSON(w, status, api.Workout{Id: item.ID, StartedAt: item.StartedAt.UTC(), Exercises: exercises})
+}
+
+func encodeWorkoutExercises(items []workouts.Exercise) ([]api.WorkoutExercise, error) {
+	result := make([]api.WorkoutExercise, 0, len(items))
+	for _, exercise := range items {
 		entry := api.WorkoutExercise{
 			Id: exercise.ID, ExerciseId: exercise.ExerciseID, Name: exercise.Name,
 			Type: api.ExerciseType(exercise.Type), Sets: make(api.WorkoutSetList, 0, len(exercise.Sets)),
@@ -149,14 +159,13 @@ func writeWorkout(w http.ResponseWriter, status int, item workouts.Workout) {
 		for _, set := range exercise.Sets {
 			encoded, err := encodeWorkoutSet(set)
 			if err != nil {
-				WriteInternalError(w)
-				return
+				return nil, err
 			}
 			entry.Sets = append(entry.Sets, encoded)
 		}
-		result.Exercises = append(result.Exercises, entry)
+		result = append(result, entry)
 	}
-	writeJSON(w, status, result)
+	return result, nil
 }
 
 func encodeWorkoutSet(set workouts.Set) (api.WorkoutSet, error) {
@@ -178,11 +187,19 @@ func encodeWorkoutSet(set workouts.Set) (api.WorkoutSet, error) {
 
 func historyQuery(raw string) (int, *workouts.Summary, error) {
 	query, err := url.ParseQuery(raw)
-	if err != nil || len(query["limit"]) > 1 || len(query["cursor"]) > 1 {
+	if err != nil {
+		return 0, nil, errInvalidObject
+	}
+	return historyPagination(query)
+}
+
+func historyPagination(query url.Values) (int, *workouts.Summary, error) {
+	if len(query["limit"]) > 1 || len(query["cursor"]) > 1 {
 		return 0, nil, errInvalidObject
 	}
 	limit := 20
 	if query.Has("limit") {
+		var err error
 		limit, err = strconv.Atoi(query.Get("limit"))
 		if err != nil || limit < 1 || limit > 100 {
 			return 0, nil, errInvalidObject

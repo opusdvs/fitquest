@@ -165,3 +165,24 @@
 .add-set-dialog__row .fq-icon-button {
   margin-block-start: calc(var(--fq-type-label-default-size) * var(--fq-type-label-default-line-height) + var(--fq-space-inline-label));
 }
+
+.exercise-history {
+  display: grid;
+  justify-items: start;
+  gap: var(--fq-space-inline-tight);
+  font-size: var(--fq-type-label-message-size);
+}
+.exercise-history :is(h4, p), .exercise-history__sets { margin: 0; }
+.exercise-history__entry {
+  display: grid;
+  gap: var(--fq-space-inline-tight);
+}
+.exercise-history__entry time { color: var(--fq-color-text-secondary); }
+.exercise-history__sets {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--fq-space-stack-standard);
+  row-gap: var(--fq-space-inline-tight);
+  padding: 0;
+  list-style-position: inside;
+}

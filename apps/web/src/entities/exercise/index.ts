@@ -1,13 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import type { CreateExerciseInput, Exercise, ExerciseCategory } from '../../shared/api'
+import type { CreateExerciseInput, Exercise, ExerciseCategory, ExerciseHistory, ExerciseHistoryQuery } from '../../shared/api'
 
 export type ExerciseApi = {
   listCategories: (signal?: AbortSignal) => Promise<ExerciseCategory[]>
   listExercises: (categoryId?: string, signal?: AbortSignal) => Promise<Exercise[]>
+  listExerciseHistory: (exerciseId: string, query: ExerciseHistoryQuery, signal?: AbortSignal) => Promise<ExerciseHistory>
   createExercise: (body: CreateExerciseInput) => Promise<Exercise>
 }
 
 export const categoryQueryKey = ['exercise-categories'] as const
+export const exerciseHistoryQueryKey = ['exercise-history'] as const
 export const exerciseQueryKey = ['exercises'] as const
 
 export function useExerciseCategories(api: ExerciseApi) {

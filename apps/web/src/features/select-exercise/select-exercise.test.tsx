@@ -19,6 +19,7 @@ describe('exercise picker', () => {
     const api: ExerciseApi = {
       listCategories: vi.fn(async () => categories),
       listExercises: vi.fn(async () => []),
+      listExerciseHistory: vi.fn(async () => ({ items: [] })),
       createExercise: vi.fn(async body => ({ ...body, id: 'personal', scope: 'personal' })),
     }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
