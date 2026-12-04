@@ -151,3 +151,17 @@
 .workout-editor__row .fq-icon-button-icon { font-size: var(--fq-type-section-default-size); }
 .workout-editor__row .fq-icon { flex-shrink: 0; }
 .workout-editor__error-summary { color: var(--fq-color-status-error-text); margin: 0; }
+
+.add-set-dialog__form {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+}
+.add-set-dialog__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: var(--fq-space-inline-control);
+}
+.add-set-dialog__row .fq-icon-button {
+  margin-block-start: calc(var(--fq-type-label-default-size) * var(--fq-type-label-default-line-height) + var(--fq-space-inline-label));
+}

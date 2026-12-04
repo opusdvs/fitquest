@@ -1,46 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
+import { action, button, newWorkout, saveWorkout, selectExercise, signIn } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
-const password = 'FitQuest test account password'
 const workoutsEndpoint = '**/api/v1/workouts'
 const viewportSizes = [[320, 844], [359, 844], [360, 844], [390, 844], [768, 1024], [1023, 800], [1024, 800], [1280, 800], [1440, 900]]
-
-async function signIn(page: Page) {
-  const email = `fitquest-${randomUUID()}@example.test`
-  await page.goto('/register')
-  await page.getByLabel('Электронная почта', { exact: true }).fill(email)
-  await page.getByLabel('Пароль', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Зарегистрироваться', exact: true }).click()
-  await expect(page).toHaveURL(/\/login$/)
-  await page.getByLabel('Электронная почта', { exact: true }).fill(email)
-  await page.getByLabel('Пароль', { exact: true }).fill(password)
-  await button(page, 'Войти').click()
-  await expect(page).toHaveURL(/\/workouts$/)
-}
-
-function button(page: Page, name: string) {
-  return page.getByRole('button', { name, exact: true })
-}
-
-function action(page: Page, name: string) {
-  return button(page, name).or(page.getByRole('link', { name, exact: true }))
-}
-
-async function newWorkout(page: Page) {
-  await action(page, 'Записать тренировку').click()
-  await expect(page).toHaveURL(/\/workouts\/new$/)
-}
-
-async function selectExercise(page: Page, name: string) {
-  await button(page, 'Добавить упражнение').click()
-  await page.getByText(name, { exact: true }).filter({ visible: true }).click()
-}
 
 async function fillStrength(page: Page) {
   await selectExercise(page, 'Жим гантелей')
   await button(page, 'Добавить подход').last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByLabel(/Повторения/).first().fill('12')
   await page.getByLabel(/Вес/).first().fill('12,345')
 }
@@ -48,20 +18,10 @@ async function fillStrength(page: Page) {
 async function fillCardio(page: Page) {
   await selectExercise(page, 'Бег')
   await button(page, 'Добавить подход').last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByLabel(/Минуты/).first().fill('8')
   await page.getByLabel(/Секунды/).first().fill('30')
   await page.getByLabel(/Дистанция/).first().fill('1,234')
-}
-
-async function saveWorkout(page: Page, method: 'POST' | 'PATCH') {
-  const responsePromise = page.waitForResponse(response =>
-    /\/api\/v1\/workouts(?:\/[^/?]+)?$/.test(response.url()) && response.request().method() === method,
-  )
-  await button(page, 'Сохранить').click()
-  const response = await responsePromise
-  expect(response.status()).toBe(method === 'POST' ? 201 : 200)
-  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
-  return response.request().postDataJSON()
 }
 
 test('смешанная тренировка, полная точность, редактирование, перезагрузка, адаптивность и удаление', async ({ page }, testInfo) => {
@@ -289,9 +249,11 @@ test('личное упражнение из редактора, несколь�
   await expect(page.getByText(name, { exact: true })).toBeVisible()
   await expect(page.getByLabel(/Повторения/).first()).toHaveValue('12')
   await button(page, 'Добавить подход').last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByLabel(/Минуты/).first().fill('1')
   await page.getByLabel(/Секунды/).first().fill('0')
   await page.getByRole('button', { name: 'Добавить подход', exact: true }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await expect(page.getByLabel(/Повторения/)).toHaveCount(2)
   await page.getByRole('button', { name: 'Удалить подход 2', exact: true }).click()
   await expect(page.getByLabel(/Повторения/)).toHaveCount(1)
@@ -396,8 +358,10 @@ test('сохраняет упражнения без подходов, пуст�
   await selectExercise(page, 'Жим гантелей')
   const addSet = button(page, 'Добавить подход')
   await addSet.last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await addSet.last().click()
-  await expect(page.getByLabel(/Повторения/).nth(1)).toBeFocused()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
+  await expect(addSet.last()).toBeFocused()
   await page.getByLabel(/Повторения/).nth(1).fill('8')
   await fillCardio(page)
   const created = await saveWorkout(page, 'POST')

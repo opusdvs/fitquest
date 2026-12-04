@@ -7,7 +7,8 @@ import { SelectExercise } from '../../features/select-exercise'
 import { ApiError, type Exercise, type Workout } from '../../shared/api'
 import { formatSetCount, localFields, offsetAtInstant, resolveLocalTime } from '../../shared/lib/workout-values'
 import { Button, ContentState, Dialog, Icon, IconButton, Notice, NumberField, Select, TextField } from '../../shared/ui'
-import { blankSet, initExercises, newExercise, replaceExercise, validateExercises, type DraftExercise, type Errors } from './model'
+import { AddSetDialog } from './add-set-dialog'
+import { type SetInput, initExercises, newExercise, replaceExercise, validateExercises, type DraftExercise, type Errors } from './model'
 import './styles.css'
 
 const dateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' })
@@ -38,6 +39,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   const [message, setMessage] = useState('')
   const [unknown, setUnknown] = useState(false)
   const [picker, setPicker] = useState<string>()
+  const [addingTo, setAddingTo] = useState<string>()
+  const targetExercise = items.find(item => item.key === addingTo)
   const formRef = useRef<HTMLFormElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
@@ -94,11 +97,18 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     setItemFocus(undefined)
   }, [itemFocus])
 
-  function addSet(item: DraftExercise) {
-    const set = blankSet()
-    changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets: [...entry.sets, set] } : entry))
+  function closeSetDialog() {
+    setAddingTo(undefined)
+    setItemFocus(`[data-add-set="${addingTo}"]`)
+  }
+
+  function addSet(item: DraftExercise, set: SetInput) {
+    const setsPath = `/exercises/${items.indexOf(item)}/sets`
+    changeItems(current => current.map(entry => entry.key === item.key
+      ? { ...entry, sets: [...entry.sets, set] }
+      : entry), setsPath)
     setExpanded(previous => ({ ...previous, [item.key]: true }))
-    setItemFocus(`[data-set-key="${set.key}"] input`)
+    closeSetDialog()
   }
 
   function showFieldErrors(next: Errors) {
@@ -247,7 +257,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
                     <span><span id={`exercise-name-${item.key}`}>{item.name}</span>
                       <span className="workout-editor__count">{formatSetCount(item.sets.length)}</span></span>
                   </button></h3>
-                  <IconButton label="Добавить подход" data-add-set={item.key} aria-describedby={`exercise-name-${item.key}`} icon={<span aria-hidden="true">+</span>} onClick={() => addSet(item)} />
+                  <IconButton label="Добавить подход" data-add-set={item.key} aria-describedby={`exercise-name-${item.key}`} icon={<span aria-hidden="true">+</span>} aria-haspopup="dialog" onClick={() => setAddingTo(item.key)} />
                 </div>
                 {!expanded[item.key] && firstError && <p className="workout-editor__error-summary">{firstError}</p>}
                 <div className="workout-editor__body" id={`exercise-fields-${item.key}`} hidden={!expanded[item.key]}>
@@ -287,6 +297,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
           <Button tone="secondary" disabled={pending} onClick={onCancel}>Отмена</Button>
         </div>
       </form>
+      {targetExercise && <AddSetDialog exercise={targetExercise}
+        onAdd={set => addSet(targetExercise, set)} onClose={closeSetDialog} />}
       {picker !== undefined && <SelectExercise api={exerciseApi} onSelect={selected} onClose={closePicker} renderCreate={(context, close) => <CreateExerciseDialog api={exerciseApi} {...context} onCreated={selected} onClose={close} />} />}
       {blocker.state === 'blocked' && <Dialog open title={pending ? 'Сохранение ещё не завершено' : 'Выйти без сохранения?'} onClose={() => blocker.reset()} initialFocusRef={stayRef}>
         <p>{pending ? 'Дождитесь завершения сохранения.' : 'Изменения тренировки будут потеряны.'}</p>
