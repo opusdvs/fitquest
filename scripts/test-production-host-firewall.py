@@ -45,7 +45,7 @@ COMMON = [
 ]
 IPV4 = [
     "-i eth0 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 80 -j RETURN",
-    "-i eth0 -s 72.56.118.96/32 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 443 -j RETURN",
+    "-i eth0 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 443 -j RETURN",
 ]
 TAIL = ["-i eth0 -j DROP", "-i eth1 -j DROP", "-j RETURN"]
 
