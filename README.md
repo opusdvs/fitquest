@@ -4,7 +4,7 @@ FitQuest — адаптивный веб-дневник тренировок. П
 
 ## Локальный запуск со Swagger
 
-Выполняйте команды из корня репозитория на машине, где работает API. Нужны Go версии из `apps/api/go.mod`, Docker Engine, Docker Compose и `curl`. Для запуска frontend также нужны Node.js и pnpm версий из `.nvmrc` и `package.json`.
+Выполняйте команды из корня репозитория. Нужны Go, Docker Engine, Compose и curl; для frontend также Node.js и pnpm. См. [источники версий](docs/development/toolchain.md).
 
 ### PostgreSQL и миграции
 
@@ -50,18 +50,20 @@ curl -fsS -o /dev/null http://127.0.0.1:8080/docs/
 
 ### Frontend
 
-Для работы с веб-клиентом откройте отдельный терминал на машине разработки:
+Для работы с веб-клиентом остановите API, если он запущен, и выполните команду запуска API из предыдущего раздела, заменив `PUBLIC_ORIGIN` на `http://127.0.0.1:5173`. Vite проксирует запросы `/api/v1` к API на порту 8080. Сервер принимает изменяющие запросы только с настроенного origin.
+
+Откройте отдельный терминал на той же машине:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --dir apps/web dev --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Vite обслуживает веб-клиент по адресу [http://127.0.0.1:5173/](http://127.0.0.1:5173/). Swagger остаётся на порту `8080`.
+Vite обслуживает веб-клиент по адресу [http://127.0.0.1:5173/](http://127.0.0.1:5173/). Swagger остаётся на порту `8080`, но изменяющие запросы из его интерфейса требуют перезапуска API с origin Swagger.
 
 ### Доступ через SSH
 
-Если API запущен на удалённом сервере, откройте туннель **на своём компьютере**. Подставьте имя пользователя и адрес, которые используете для подключения к серверу.
+Если API или frontend запущен на удалённом сервере, откройте туннель **на своём компьютере**. Подставьте имя пользователя и адрес, которые используете для подключения к серверу.
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes \
@@ -69,7 +71,7 @@ ssh -N -o ExitOnForwardFailure=yes \
   user@server
 ```
 
-Оставьте SSH-сессию открытой и перейдите на [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) на своём компьютере. Чтобы открыть и frontend, добавьте к той же команде `-L 127.0.0.1:5173:127.0.0.1:5173` перед `user@server`.
+Оставьте SSH-сессию открытой и перейдите на [http://127.0.0.1:8080/docs/](http://127.0.0.1:8080/docs/) на своём компьютере. Для работы с frontend в режиме origin :5173 добавьте к той же команде `-L 127.0.0.1:5173:127.0.0.1:5173` перед `user@server`.
 
 Если SSH пишет `connect failed: Connection refused`, выполните на сервере `curl -fsS http://127.0.0.1:8080/docs/ -o /dev/null` и убедитесь, что Go API запущен. Для изменяющих запросов в Swagger адрес в браузере должен совпадать с `PUBLIC_ORIGIN`, включая схему, имя хоста и порт.
 
@@ -83,90 +85,22 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml dow
 
 Том локальной базы сохраняется.
 
-## Развёртывание на Development-сервере
+## Документация
 
-`develop.buildbyte.ru` — текущий Development-стенд. Production развёрнут на отдельном сервере с независимыми данными и секретами с использованием готовых Docker-образов из GHCR по digest. Production-приёмка завершена. См. [системные требования и схему окружений](docs/operations/server-requirements.md) и [результаты приёмки](docs/operations/production-deployment.md#результаты-production-приёмки-813).
+[Полный указатель](docs/README.md).
 
-Конфигурация `deploy/server/compose.yaml` запускает весь стек FitQuest в Docker: PostgreSQL, миграции Goose, Go API и Caddy со сборкой frontend. Приложение и API доступны по одному HTTPS-origin.
-
-### Подготовка окружения
-
-Выполняйте команды из корня репозитория. Проверьте Docker Context, настройте DNS домена на сервер и убедитесь, что порты 80 и 443 свободны.
-
-Если файл окружения ещё не создан:
-
-```sh
-if [ ! -f deploy/server/.env ]; then
-  (umask 077; cp deploy/server/.env.example deploy/server/.env)
-fi
-```
-
-Настройте `deploy/server/.env`:
-
-| Переменная | Назначение |
+| Задача | Инструкция |
 | --- | --- |
-| `FITQUEST_DOMAIN` | Домен приложения без схемы и порта. |
-| `FITQUEST_REVISION` | Тег образов, полный SHA проверенного коммита. |
-| `POSTGRES_PASSWORD` | Пароль PostgreSQL. |
-| `AUTH_JWT_KEY` | Ключ подписи JWT в формате Base64URL без дополнения. |
-
-Для существующего окружения сохраняйте текущие секреты. Для нового окружения пароль и ключ создаются по [инструкции развёртывания](docs/operations/deployment.md#подготовка).
-
-### Запуск
-
-```sh
-docker context show
-docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml config -q
-docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml up -d --build --wait --wait-timeout 180
-```
-
-Миграции применяются автоматически перед запуском API.
-
-### Проверка состояния
-
-```sh
-docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml ps -a
-```
-
-Ожидаемое состояние: `postgres` и `api` — Healthy, `migrate` — Exited (0), `caddy` — Running. Откройте в браузере `https://<FITQUEST_DOMAIN>/`.
-
-### Обновление
-
-Для обновления серверного стека следуйте [порядку обновления](docs/operations/deployment.md#обновление): подготовьте проверенный коммит, обновите `FITQUEST_REVISION`, соберите образы, сохраните резервную копию базы и пересоздайте контейнеры.
-
-### Просмотр логов
-
-```sh
-docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml logs -f
-```
-
-### Остановка
-
-```sh
-docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml down
-```
-
-Именованные тома PostgreSQL и Caddy сохраняются. Не используйте `down --volumes` для обычной остановки.
-
-**Важно:** серверная конфигурация публикует порты 80 и 443 и требует настроенного домена для HTTPS. Для локальной разработки используйте конфигурацию из раздела выше.
-
-Подробнее: [инструкция развёртывания](docs/operations/deployment.md).
-
-## Production
-
-Отдельный стек `deploy/production/compose.yaml` использует четыре готовых образа по digest без сборки. См. [ручную выкладку и откат](docs/operations/production-deployment.md) и [результаты Production-приёмки](docs/operations/production-deployment.md#результаты-production-приёмки-813).
+| Инструменты и зависимости | [Toolchain](docs/development/toolchain.md) |
+| Миграции и операции с аккаунтами | [Локальная БД](docs/development/local-database.md) |
+| Изменение API | [Генерация и Swagger](docs/development/api-generation.md), [OpenAPI](contracts/openapi/fitquest.yaml) |
+| Тесты | [Команды, сценарии и изоляция](docs/development/testing.md) |
+| Работа с Git | [GitHub Flow](docs/development/git-flow.md), [правила для агентов](AGENTS.md) |
+| Развёртывание Development | [Инструкция](docs/operations/deployment.md), действующий проект `fitquest-public-stage` на `develop.buildbyte.ru` |
+| Выкладка и откат Production | [Инструкция](docs/operations/production-deployment.md), [обслуживание данных](docs/operations/data-maintenance.md), [системные требования](docs/operations/server-requirements.md) |
+| Подготовка и публикация выпуска | [Версионирование](docs/development/versioning.md), [сборка и публикация](docs/operations/release.md) |
+| Состояние и планы продукта | [ROADMAP](ROADMAP.md), [BACKLOG](BACKLOG.md), [CHANGELOG](CHANGELOG.md) |
 
 ## Проверки
 
-`make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку воспроизводимости генерации sqlc и API. `make test-contract` проверяет примеры OpenAPI, воспроизводимость генерации и HTTP-контракт всех 15 операций, включая успешные ответы и документированные ошибки. Для проверки контракта Docker Compose запускает изолированную PostgreSQL.
-
-Браузерные проверки можно запустить по отдельности:
-
-- `make test-e2e-accounts`: сценарии аккаунтов;
-- `make test-e2e-exercises`: каталог;
-- `make test-e2e-workouts`: тренировки и история;
-- `make test-e2e-calendar`: календарь;
-- `make test-e2e-journey`: полный сценарий MVP на двух размерах экрана;
-- `make test-e2e-coordination`: миграция маркера сессии и ошибки хранилища.
-
-`make test-e2e` последовательно запускает все наборы на отдельных изолированных стеках. См. [требования и команды проверок](docs/development/testing.md). После изменения OpenAPI выполните `pnpm generate:api`; подробности приведены в [инструкции по генерации API](docs/development/api-generation.md).
+После `pnpm install --frozen-lockfile` выполните `make check`. Для интеграционных и контрактных тестов используйте `make test-contract`, для браузерных — `make test-e2e` (требуются Docker и Chromium с sandbox). См. [подготовку среды и отдельные команды](docs/development/testing.md).
