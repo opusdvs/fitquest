@@ -37,9 +37,3 @@ export function resolveLocalTime(date: string, time: string, zone: string) {
     return []
   }
 }
-
-const setPlural = new Intl.PluralRules('ru')
-export function formatSetCount(count: number) {
-  const plural = setPlural.select(count)
-  return `${count} ${plural === 'one' ? 'подход' : plural === 'few' ? 'подхода' : 'подходов'}`
-}

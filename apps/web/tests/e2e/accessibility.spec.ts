@@ -187,7 +187,7 @@ async function computedContrast(page: Page, info: TestInfo, state: string) {
 }
 
 async function geometry(page: Page, info: TestInfo, state: string) {
-  const measurements = await page.locator('button, input, select, a[href], summary').evaluateAll(elements => elements
+  const measurements = await page.locator('button, input, select, a[href]').evaluateAll(elements => elements
     .filter(el => el.getClientRects().length && !el.matches(':disabled') && getComputedStyle(el).visibility === 'visible')
     .filter(el => el.closest('dialog[open]') || !document.querySelector('dialog[open]'))
     .filter(el => !el.matches('.account-skip:not(:focus)'))
@@ -458,8 +458,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await activate(page, button(page, 'Назад'))
       await expect(calendarLink).toBeFocused()
       await activate(page, calendarLink)
-      const more = button(page, 'Дополнительные действия')
-      await activate(page, more)
       const remove = button(page, 'Удалить тренировку')
       await activate(page, remove)
       const confirm = page.getByRole('dialog', { name: 'Удалить тренировку?' })
@@ -468,8 +466,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(confirm.getByRole('button', { name: 'Удалить', exact: true })).toBeFocused()
       await scan(page, info, 'delete-dialog')
       await page.keyboard.press('Escape')
-      await expect(more).toBeFocused()
-      await activate(page, more)
+      await expect(remove).toBeFocused()
       await activate(page, remove)
       await activate(page, confirm.getByRole('button', { name: 'Удалить', exact: true }))
       await expect(page).toHaveURL(/\/workouts$/)
