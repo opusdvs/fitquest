@@ -1,10 +1,10 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
 import type { ExerciseHistoryEntry, WorkoutSet } from '../../shared/api'
-import { Button, Dialog, Notice, TextField } from '../../shared/ui'
+import { Button, Dialog, Icon, Notice, TextField } from '../../shared/ui'
 import { prepareHistoryCopy } from './copy-history'
 import { historyPeriod } from './history-period'
 import type { DraftExercise, SetInput } from './model'
@@ -28,10 +28,20 @@ function describeSet(set: WorkoutSet) {
   return values.join(' · ')
 }
 
-function HistoryEntry({ entry, timeZone, onCopy }: {
+function compactResult(set: WorkoutSet) {
+  if (set.type === 'strength' && set.weightGrams !== undefined && set.repetitions !== undefined) {
+    return `${number.format(set.weightGrams / 1000)} кг × ${set.repetitions}`
+  }
+  if (set.type === 'cardio' && set.durationSeconds !== undefined) {
+    const duration = `${Math.floor(set.durationSeconds / 60)}:${String(set.durationSeconds % 60).padStart(2, '0')}`
+    return set.distanceMeters === undefined ? duration : `${duration} · ${number.format(set.distanceMeters / 1000)} км`
+  }
+  return describeSet(set)
+}
+
+function HistoryEntry({ entry, timeZone }: {
   entry: ExerciseHistoryEntry
   timeZone: string
-  onCopy?: (sets: WorkoutSet[]) => void
 }) {
   const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short', timeZone })
   return <div className="exercise-history__entry">
@@ -44,7 +54,6 @@ function HistoryEntry({ entry, timeZone, onCopy }: {
           <li key={i}>{describeSet(set)}</li>
         ))}
       </ol>
-      {onCopy && <Button tone="text" onClick={() => onCopy(exercise.sets)}>Скопировать подходы</Button>}
     </div>)}
   </div>
 }
@@ -101,6 +110,8 @@ function HistoryDialog({ api, item, timeZone, excludeWorkoutId, onClose }: Omit<
 
 export function ExerciseHistoryPanel({ api, item, before, excludeWorkoutId, timeZone, onCopy }: Props) {
   const [open, setOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const id = useId()
   const [replacement, setReplacement] = useState<SetInput[]>()
   const [feedback, setFeedback] = useState('')
   const cancel = useRef<HTMLButtonElement>(null)
@@ -127,15 +138,29 @@ export function ExerciseHistoryPanel({ api, item, before, excludeWorkoutId, time
   }
 
   return <section className="exercise-history" aria-label="Прошлое выполнение">
-    <h4>Прошлое выполнение</h4>
-    {!before ? <p>Укажите дату и время тренировки для поиска прошлого выполнения.</p>
-      : previous.isError ? <Notice tone="error" role="alert">Не удалось загрузить прошлое выполнение.
-          <Button tone="text" onClick={() => void previous.refetch()}>Повторить</Button>
-        </Notice>
-      : previous.isPending ? <p role="status">Загружаем результаты…</p>
-      : entry ? <HistoryEntry entry={entry} timeZone={timeZone} onCopy={copy} />
-      : <p>До этой тренировки записанных результатов нет.</p>}
-    <Button ref={historyButton} tone="text" onClick={() => setOpen(true)}>Вся история</Button>
+    <button className="exercise-history__summary" type="button" aria-label="Действия истории"
+      aria-describedby={id} aria-expanded={actionsOpen} aria-controls={`${id}-actions`} onClick={() => setActionsOpen(!actionsOpen)}>
+      <span id={id}>{!before ? 'Укажите дату и время тренировки для поиска прошлого выполнения.'
+        : previous.isError ? 'Не удалось загрузить прошлое выполнение.'
+        : previous.isPending ? 'Загружаем результаты…'
+        : entry ? <>
+          <time dateTime={entry.startedAt}>{new Intl.DateTimeFormat('ru-RU', {
+            day: 'numeric', month: 'short', timeZone,
+          }).format(new Date(entry.startedAt))}</time>
+          {entry.exercises.map(exercise => <span key={exercise.id}> · <span>{exercise.sets.map(compactResult).join(' / ')}</span></span>)}
+        </> : 'До этой тренировки записанных результатов нет.'}</span>
+      <Icon name={actionsOpen ? 'chevron-down' : 'chevron-right'} size="small" />
+    </button>
+    <div id={`${id}-actions`} hidden={!actionsOpen}>
+      {entry && <time dateTime={entry.startedAt}>{new Intl.DateTimeFormat('ru-RU', {
+        dateStyle: 'medium', timeStyle: 'short', timeZone,
+      }).format(new Date(entry.startedAt))}</time>}
+      {previous.isError && <Button tone="text" onClick={() => void previous.refetch()}>Повторить</Button>}
+      {entry?.exercises.map((exercise, index) => <Button key={exercise.id} tone="text" onClick={() => copy(exercise.sets)}>
+        {entry.exercises.length === 1 ? 'Скопировать подходы' : `Скопировать подходы блока ${index + 1}`}
+      </Button>)}
+      <Button ref={historyButton} tone="text" onClick={() => setOpen(true)}>Вся история</Button>
+    </div>
     {feedback && <p role="status">{feedback}</p>}
     {open && createPortal(<HistoryDialog api={api} item={item} timeZone={timeZone} excludeWorkoutId={excludeWorkoutId}
       onClose={() => { setOpen(false); historyButton.current?.focus() }} />, document.body)}

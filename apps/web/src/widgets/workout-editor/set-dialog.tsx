@@ -1,11 +1,16 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { integerValue, milliUnits } from '../../shared/lib/workout-values'
 import { Button, Dialog, IconButton, NumberField } from '../../shared/ui'
-import { blankSet, validateSet, type DraftExercise, type SetInput } from './model'
+import { blankSet, validateSet, type DraftExercise, type Errors, type SetInput } from './model'
 
 type Props = {
   exercise: DraftExercise
-  onAdd: (set: SetInput) => void
+  existing?: SetInput
+  number: number
+  errors: Errors
+  path?: string
+  onRemove?: () => void
+  onApply: (set: SetInput) => void
   onClose: () => void
 }
 
@@ -21,8 +26,8 @@ function nextValue(field: 'weight' | 'repetitions', raw: string, direction: numb
   return String(next / unit).replace('.', ',')
 }
 
-export function AddSetDialog({ exercise, onAdd, onClose }: Props) {
-  const [draft, setDraft] = useState(blankSet)
+export function SetDialog({ exercise, existing, number, errors: serverErrors, path, onApply, onClose, onRemove }: Props) {
+  const [draft, setDraft] = useState(() => existing ?? blankSet())
   const [attempted, setAttempted] = useState(false)
   const [invalidSubmit, setInvalidSubmit] = useState(0)
   const formId = useId()
@@ -41,7 +46,16 @@ export function AddSetDialog({ exercise, onAdd, onClose }: Props) {
       setInvalidSubmit(count => count + 1)
       return
     }
-    onAdd(draft)
+    onApply(draft)
+  }
+
+  function fieldError(field: Exclude<keyof SetInput, 'key'>, apiField: string) {
+    if (attempted && errors[field]) return errors[field]
+    if (!existing) return undefined
+    const unchanged = apiField === 'durationSeconds'
+      ? draft.minutes === existing.minutes && draft.seconds === existing.seconds
+      : draft[field] === existing[field]
+    return unchanged ? serverErrors[`${path}/${apiField}`] : undefined
   }
 
   function change(field: Exclude<keyof SetInput, 'key'>, value: string) {
@@ -64,7 +78,7 @@ export function AddSetDialog({ exercise, onAdd, onClose }: Props) {
       <div className="add-set-dialog__row">
         <NumberField ref={input} label={weight ? 'Вес' : 'Повторения'}
           kind={weight ? 'decimal' : 'integer'} unit={weight ? 'кг' : undefined}
-          value={draft[field]} error={attempted ? errors[field] : undefined}
+          value={draft[field]} error={fieldError(field, weight ? 'weightGrams' : 'repetitions')}
           onChange={event => change(field, event.target.value)} />
         <IconButton label={`Уменьшить ${target}`} icon="−" disabled={less === undefined}
           onClick={() => step(less, -1)} />
@@ -75,11 +89,12 @@ export function AddSetDialog({ exercise, onAdd, onClose }: Props) {
   }
 
   return (
-    <Dialog open layout="wide" title={`Подход №${exercise.sets.length + 1}`}
+    <Dialog open layout="wide" title={`Подход №${number}`}
       initialFocusRef={firstInput} onClose={onClose}
       actions={<>
+        {onRemove && <Button tone="text" onClick={onRemove}>Удалить подход</Button>}
         <Button tone="secondary" onClick={onClose}>Отмена</Button>
-        <Button type="submit" form={formId}>Добавить</Button>
+        <Button type="submit" form={formId}>{existing ? 'Применить' : 'Добавить'}</Button>
       </>}>
       <p>{exercise.name}</p>
       <form className="add-set-dialog__form" id={formId} ref={form} onSubmit={submit} noValidate>
@@ -88,11 +103,11 @@ export function AddSetDialog({ exercise, onAdd, onClose }: Props) {
           {strengthRow('repetitions')}
         </> : <>
           <NumberField ref={firstInput} label="Минуты" value={draft.minutes}
-            error={attempted ? errors.minutes : undefined} onChange={event => change('minutes', event.target.value)} />
+            error={fieldError('minutes', 'durationSeconds')} onChange={event => change('minutes', event.target.value)} />
           <NumberField label="Секунды" value={draft.seconds}
-            error={attempted ? errors.seconds : undefined} onChange={event => change('seconds', event.target.value)} />
+            error={fieldError('seconds', 'durationSeconds')} onChange={event => change('seconds', event.target.value)} />
           <NumberField label="Дистанция" kind="decimal" unit="км" value={draft.distance}
-            error={attempted ? errors.distance : undefined} onChange={event => change('distance', event.target.value)} />
+            error={fieldError('distance', 'distanceMeters')} onChange={event => change('distance', event.target.value)} />
         </>}
       </form>
     </Dialog>

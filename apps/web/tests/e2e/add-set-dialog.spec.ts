@@ -33,8 +33,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           await page.keyboard.press('Escape')
         }
         await expect(opener).toBeFocused()
-        await expect(rows.first().getByText('0 подходов', { exact: true })).toBeVisible()
-        await expect(rows.nth(1).getByText(number === 1 ? '0 подходов' : '1 подход', { exact: true })).toBeVisible()
+        await expect(rows.first().getByRole('button', { name: /^Подход №/ })).toHaveCount(0)
+        await expect(rows.nth(1).getByRole('button', { name: /^Подход №/ })).toHaveCount(number - 1)
 
         await opener.click()
         await expect(field).toHaveValue('')
