@@ -85,7 +85,7 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml dow
 
 ## Развёртывание на Development-сервере
 
-`develop.buildbyte.ru` — текущий Development-стенд. Production развёрнут на отдельном сервере с независимыми данными и секретами с использованием готовых Docker-образов из GHCR по digest. Production-приёмка продолжается. См. [системные требования и схему окружений](docs/operations/server-requirements.md) и [результаты выкладки](docs/operations/production-deployment.md#результаты-первой-выкладки-812).
+`develop.buildbyte.ru` — текущий Development-стенд. Production развёрнут на отдельном сервере с независимыми данными и секретами с использованием готовых Docker-образов из GHCR по digest. Production-приёмка завершена. См. [системные требования и схему окружений](docs/operations/server-requirements.md) и [результаты приёмки](docs/operations/production-deployment.md#результаты-production-приёмки-813).
 
 Конфигурация `deploy/server/compose.yaml` запускает весь стек FitQuest в Docker: PostgreSQL, миграции Goose, Go API и Caddy со сборкой frontend. Приложение и API доступны по одному HTTPS-origin.
 
@@ -154,7 +154,7 @@ docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml down
 
 ## Production
 
-Отдельный стек `deploy/production/compose.yaml` использует четыре готовых образа по digest без сборки. См. [ручную выкладку и откат](docs/operations/production-deployment.md). Production-приёмка продолжается.
+Отдельный стек `deploy/production/compose.yaml` использует четыре готовых образа по digest без сборки. См. [ручную выкладку и откат](docs/operations/production-deployment.md) и [результаты Production-приёмки](docs/operations/production-deployment.md#результаты-production-приёмки-813).
 
 ## Проверки
 
