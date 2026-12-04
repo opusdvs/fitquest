@@ -43,6 +43,8 @@ test-e2e-exercises:
 
 test-e2e-workouts:
 	./scripts/test-e2e.sh workouts.spec.ts
+	./scripts/test-e2e.sh add-set-dialog.spec.ts
+	./scripts/test-e2e.sh compact-layout.spec.ts
 
 .PHONY: test-e2e-calendar
 test-e2e-calendar:

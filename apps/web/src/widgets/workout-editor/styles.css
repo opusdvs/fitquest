@@ -2,7 +2,7 @@
   max-inline-size: var(--fq-size-content-editor);
   margin-inline: auto;
   display: grid;
-  gap: var(--fq-space-stack-roomy);
+  gap: var(--fq-space-inline-standard);
   min-inline-size: 0;
 }
 .workout-editor h1, .workout-editor h2, .workout-editor__meta {
@@ -10,7 +10,7 @@
 }
 .workout-editor__form, .workout-editor__fields {
   display: grid;
-  gap: var(--fq-space-stack-roomy);
+  gap: var(--fq-space-inline-standard);
   min-inline-size: 0;
 }
 .workout-editor__fields, .workout-editor__set {
@@ -38,7 +38,6 @@
   min-inline-size: 0;
 }
 .workout-editor__set legend { margin-block-end: var(--fq-space-inline-tight); }
-.workout-editor__set > .fq-icon-button { align-self: end; }
 .workout-editor__set[data-type="cardio"] {
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
 }
@@ -59,7 +58,6 @@
     flex-wrap: wrap;
   }
 }
-.workout-editor__exercise-actions > .fq-button { flex: 1; min-inline-size: 0; }
 .workout-editor__exercise-actions > .fq-icon-button { flex: none; }
 .workout-editor__set legend {
   color: var(--fq-color-text-secondary);
@@ -68,6 +66,7 @@
 }
 .workout-editor__datetime input { min-inline-size: 0; }
 .workout-editor h1 {
+  overflow-wrap: anywhere;
   font-size: var(--fq-type-page-compact-size);
   line-height: var(--fq-type-page-compact-line-height);
   font-weight: var(--fq-type-page-compact-weight);
@@ -77,7 +76,6 @@
   line-height: var(--fq-type-section-default-line-height);
   font-weight: var(--fq-type-section-default-weight);
 }
-.workout-editor__set > .fq-icon-button { align-self: center; }
 @media (min-width: 1024px) {
   .workout-editor h1 {
     font-size: var(--fq-type-page-wide-size);
@@ -85,11 +83,6 @@
     font-weight: var(--fq-type-page-wide-weight);
   }
   .workout-editor__actions > .fq-button:first-child { min-inline-size: 148px; }
-}
-.workout-editor__start,
-.workout-editor__start > .fq-card__content,
-.workout-editor__exercise > .fq-card__content {
-  gap: var(--fq-space-stack-standard);
 }
 .workout-editor__exercise-meta {
   font-size: var(--fq-type-label-small-size);
@@ -107,4 +100,68 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.workout-editor__panel {
+  min-inline-size: 0;
+  border: var(--fq-border-width-default) solid var(--fq-color-border-surface);
+  border-radius: var(--fq-radius-control);
+  background: var(--fq-color-bg-surface);
+  padding: var(--fq-space-inline-control) var(--fq-space-inline-control) var(--fq-space-inline-control) var(--fq-space-field-inset);
+}
+.workout-editor__row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--fq-space-inline-standard);
+}
+.workout-editor__row h3 { margin: 0; }
+.workout-editor__toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-block-size: var(--fq-size-control-min);
+  gap: var(--fq-space-inline-standard);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fq-radius-control);
+  background: transparent;
+  color: var(--fq-color-text-primary);
+  font: inherit;
+  font-size: var(--fq-type-label-action-size);
+  font-weight: var(--fq-type-section-default-weight);
+  line-height: var(--fq-type-label-action-line-height);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.workout-editor__count {
+  display: block;
+  font-size: var(--fq-type-label-small-size);
+  color: var(--fq-color-text-secondary);
+  font-weight: var(--fq-type-label-small-weight);
+}
+.workout-editor__body:not([hidden]) {
+  display: grid;
+  gap: var(--fq-space-inline-standard);
+  padding-block: var(--fq-space-inline-standard);
+}
+.workout-editor__panel:has(> h2) { padding-block: 0; }
+.workout-editor__panel > h2 .workout-editor__toggle { font-weight: var(--fq-type-body-numeric-weight); font-size: var(--fq-type-body-default-size); }
+.workout-editor__row .fq-icon-button-icon { font-size: var(--fq-type-section-default-size); }
+.workout-editor__row .fq-icon { flex-shrink: 0; }
+.workout-editor__error-summary { color: var(--fq-color-status-error-text); margin: 0; }
+
+.add-set-dialog__form {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+}
+.add-set-dialog__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: var(--fq-space-inline-control);
+}
+.add-set-dialog__row .fq-icon-button {
+  margin-block-start: calc(var(--fq-type-label-default-size) * var(--fq-type-label-default-line-height) + var(--fq-space-inline-label));
 }

@@ -163,19 +163,15 @@ func encodeWorkoutSet(set workouts.Set) (api.WorkoutSet, error) {
 	var encoded api.WorkoutSet
 	switch set.Type {
 	case "strength":
-		if set.Repetitions != nil && set.WeightGrams != nil {
-			err := encoded.FromStrengthSet(api.StrengthSet{
-				Type: api.StrengthSetType(set.Type), Repetitions: *set.Repetitions, WeightGrams: *set.WeightGrams,
-			})
-			return encoded, err
-		}
+		err := encoded.FromStrengthSet(api.StrengthSet{
+			Type: api.StrengthSetType(set.Type), Repetitions: set.Repetitions, WeightGrams: set.WeightGrams,
+		})
+		return encoded, err
 	case "cardio":
-		if set.DurationSeconds != nil {
-			err := encoded.FromCardioSet(api.CardioSet{
-				Type: api.CardioSetType(set.Type), DurationSeconds: *set.DurationSeconds, DistanceMeters: set.DistanceMeters,
-			})
-			return encoded, err
-		}
+		err := encoded.FromCardioSet(api.CardioSet{
+			Type: api.CardioSetType(set.Type), DurationSeconds: set.DurationSeconds, DistanceMeters: set.DistanceMeters,
+		})
+		return encoded, err
 	}
 	return encoded, errors.New("invalid stored workout set")
 }

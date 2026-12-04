@@ -186,9 +186,6 @@ func validate(input Input, replacing bool) error {
 			}
 			seen[*exercise.ID] = struct{}{}
 		}
-		if len(exercise.Sets) == 0 {
-			return Invalid{Field: path + "/sets", Message: "Добавьте хотя бы один подход."}
-		}
 		for setIndex, set := range exercise.Sets {
 			if field := set.InvalidField(); field != "" {
 				return Invalid{

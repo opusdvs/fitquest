@@ -1,6 +1,7 @@
-/* Режим Light. Имена ролей соответствуют docs/design/design-system.md. */
+/* Светлая тема. Роли и источники значений описаны в docs/design/design-system.md. */
 :root {
   --fq-color-bg-page: #f8f7f2;
+  --fq-color-bg-accent-subtle: #e5f5ef;
   --fq-color-bg-surface: #ffffff;
   --fq-color-text-primary: #17212e;
   --fq-color-text-secondary: #526173;

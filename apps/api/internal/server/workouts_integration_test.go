@@ -4,6 +4,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +76,58 @@ func getWorkoutHistory(t *testing.T, e *environment, token, query string) api.Wo
 	return readBody[api.WorkoutHistory](t, expectValidWorkoutRequest(t, e, catalogRequest("GET", "/workouts"+query, token, ""), 200))
 }
 
+func metricEquals(recorded *int, want int) bool {
+	return recorded != nil && *recorded == want
+}
+
+func TestIncompleteWorkoutSetsRoundTrip(t *testing.T) {
+	e := setup(t)
+	owner := e.register(t, "partial-workouts@example.test")
+	session, _ := e.login(t, string(owner.Email), nil)
+	token := session.AccessToken
+	strength := `{"type":"strength"},{"type":"strength","weightGrams":0},{"type":"strength","repetitions":2},` + strengthSet
+	cardio := `{"type":"cardio"},{"type":"cardio","distanceMeters":0},` + cardioSets
+	input := workoutForm(workoutTime,
+		workoutExerciseForm(strengthExerciseID, ""),
+		workoutExerciseForm(strengthExerciseID, strength),
+		workoutExerciseForm(cardioExerciseID, cardio),
+	)
+	created := createTestWorkout(t, e, token, input)
+	path := "/workouts/" + created.Id.String()
+	stored := getTestWorkout(t, e, token, path)
+	if len(stored.Exercises) != 3 || !reflect.DeepEqual(stored, created) {
+		t.Fatalf("unexpected stored exercises: %+v", stored.Exercises)
+	}
+
+	for i, rows := range []string{"", strength, cardio} {
+		var expected, actual []map[string]any
+		if err := json.Unmarshal([]byte("["+rows+"]"), &expected); err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(stored.Exercises[i].Sets)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(encoded, &actual); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(actual, expected) {
+			t.Errorf("exercise %d: stored sets %v, expected %v", i, actual, expected)
+		}
+	}
+
+	updated := workoutForm(workoutTime,
+		existingWorkoutExerciseForm(stored.Exercises[0].Id, strengthExerciseID, strengthSet),
+		existingWorkoutExerciseForm(stored.Exercises[2].Id, cardioExerciseID, ""),
+	)
+	w := expectValidWorkoutRequest(t, e, catalogRequest("PATCH", path, token, updated), 200)
+	after := getTestWorkout(t, e, token, path)
+	if !reflect.DeepEqual(readBody[api.Workout](t, w), after) ||
+		len(after.Exercises) != 2 || len(after.Exercises[0].Sets) != 1 || len(after.Exercises[1].Sets) != 0 {
+		t.Fatalf("unexpected updated exercises: %+v", after.Exercises)
+	}
+}
+
 func TestWorkoutLifecycleAndIsolation(t *testing.T) {
 	e := setup(t)
 	owner := e.register(t, "workout-owner@example.test")
@@ -99,15 +152,15 @@ func TestWorkoutLifecycleAndIsolation(t *testing.T) {
 	}
 	press, run := created.Exercises[0], created.Exercises[1]
 	strength, err := press.Sets[0].AsStrengthSet()
-	if err != nil || strength.Repetitions != 10 || strength.WeightGrams != 0 {
+	if err != nil || !metricEquals(strength.Repetitions, 10) || !metricEquals(strength.WeightGrams, 0) {
 		t.Fatalf("unexpected strength set: %+v, %v", strength, err)
 	}
 	cardio, err := run.Sets[0].AsCardioSet()
-	if err != nil || cardio.DurationSeconds != 1 || cardio.DistanceMeters != nil {
+	if err != nil || !metricEquals(cardio.DurationSeconds, 1) || cardio.DistanceMeters != nil {
 		t.Fatalf("unexpected cardio set: %+v, %v", cardio, err)
 	}
 	cardio, err = run.Sets[1].AsCardioSet()
-	if err != nil || cardio.DurationSeconds != 604800 || cardio.DistanceMeters == nil || *cardio.DistanceMeters != 0 {
+	if err != nil || !metricEquals(cardio.DurationSeconds, 604800) || !metricEquals(cardio.DistanceMeters, 0) {
 		t.Fatalf("unexpected cardio set with zero distance: %+v, %v", cardio, err)
 	}
 
@@ -147,11 +200,11 @@ func TestWorkoutLifecycleAndIsolation(t *testing.T) {
 		t.Fatalf("updated workout did not survive retrieval: %+v", stored)
 	}
 	cardio, err = stored.Exercises[0].Sets[0].AsCardioSet()
-	if err != nil || cardio.DurationSeconds != 12 || cardio.DistanceMeters == nil || *cardio.DistanceMeters != 1000000 {
+	if err != nil || !metricEquals(cardio.DurationSeconds, 12) || !metricEquals(cardio.DistanceMeters, 1000000) {
 		t.Fatalf("maximum distance was not preserved: %+v, %v", cardio, err)
 	}
 	strength, err = stored.Exercises[1].Sets[0].AsStrengthSet()
-	if err != nil || strength.Repetitions != 10000 || strength.WeightGrams != 2000000 {
+	if err != nil || !metricEquals(strength.Repetitions, 10000) || !metricEquals(strength.WeightGrams, 2000000) {
 		t.Fatalf("maximum strength values were not preserved: %+v, %v", strength, err)
 	}
 
@@ -221,9 +274,9 @@ func TestWorkoutHTTPValidation(t *testing.T) {
 		field string
 	}{
 		{workoutForm(workoutTime), "/exercises"},
-		{workoutForm(workoutTime, workoutExerciseForm(strengthExerciseID, "")), "/exercises/0/sets"},
+		{workoutForm(workoutTime, fmt.Sprintf(`{"exerciseId":%q}`, strengthExerciseID)), "/exercises/0/sets"},
 		{workoutForm(workoutTime, workoutExerciseForm(strengthExerciseID, `{"type":"strength","repetitions":0,"weightGrams":1}`)), "/exercises/0/sets/0/repetitions"},
-		{workoutForm(workoutTime, workoutExerciseForm(strengthExerciseID, `{"type":"strength","repetitions":1}`)), "/exercises/0/sets/0/weightGrams"},
+		{workoutForm(workoutTime, workoutExerciseForm(strengthExerciseID, `{"type":"strength","weightGrams":-1}`)), "/exercises/0/sets/0/weightGrams"},
 		{workoutForm(workoutTime, workoutExerciseForm(cardioExerciseID, `{"type":"cardio","durationSeconds":604801}`)), "/exercises/0/sets/0/durationSeconds"},
 	} {
 		w := e.expect(t, catalogRequest("POST", "/workouts", token, test.body), 422, api.ErrorCodeValidationFailed)
@@ -311,7 +364,7 @@ func TestWorkoutChildWriteRollback(t *testing.T) {
 	ctx := t.Context()
 	setExercise := before.Exercises[0].Id
 	invalidSetUpdates := []string{
-		"repetitions = NULL",
+		"repetitions = 0",
 		"weight_grams = -1",
 		"duration_seconds = 1",
 	}

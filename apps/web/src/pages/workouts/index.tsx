@@ -1,16 +1,17 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { exerciseTypeLabels, type ExerciseApi } from '../../entities/exercise'
+import { useExercises, useExerciseCategories, type ExerciseApi } from '../../entities/exercise'
 import { calendarQueryKey, historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type WorkoutApi } from '../../entities/workout'
-import { ApiError, type Workout, type WorkoutSet } from '../../shared/api'
+import { ApiError, type Workout } from '../../shared/api'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
-import { Button, Card, ContentState, Dialog, ListRow, Notice } from '../../shared/ui'
+import { Button, ContentState, Dialog, Icon, IconButton, ListRow, Notice } from '../../shared/ui'
 import { WorkoutEditor } from '../../widgets/workout-editor'
+import { WorkoutResults } from './workout-results'
 import './styles.css'
 
 type Props = { api: WorkoutApi; timeZone: string }
-type EditorProps = Props & { exerciseApi: ExerciseApi }
+type CatalogProps = Props & { exerciseApi: ExerciseApi }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type HistoryView = { scroll: number; selected: string }
@@ -25,18 +26,6 @@ function formatStart(startedAt: string, timeZone: string) {
   const date = year === yearFormat.format(new Date()) ? localDate : `${localDate} ${year}`
   const time = formatWorkoutTime(startedAt, timeZone)
   return { date, weekday, time }
-}
-
-const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3, useGrouping: false })
-const repetitionFormat = new Intl.PluralRules('ru-RU')
-function formatSet(set: WorkoutSet): string {
-  if (set.type === 'strength') {
-    const plural = repetitionFormat.select(set.repetitions)
-    const word = plural === 'one' ? 'повторение' : plural === 'few' ? 'повторения' : 'повторений'
-    return `${set.repetitions} ${word} · ${numberFormat.format(set.weightGrams / 1000)} кг`
-  }
-  const duration = `${Math.floor(set.durationSeconds / 60)} мин ${set.durationSeconds % 60} с`
-  return set.distanceMeters === undefined ? duration : `${duration} · ${numberFormat.format(set.distanceMeters / 1000)} км`
 }
 
 function returnFrom(state: unknown): string {
@@ -168,12 +157,27 @@ function WorkoutReadState({ error, retry }: { error?: unknown; retry: () => void
 }
 
 type DeleteState = 'closed' | 'confirm' | 'deleting' | 'error' | 'unknown' | 'checking' | 'check-error' | 'available'
-export function WorkoutDetailsPage({ api, timeZone }: Props) {
-  const { workoutId = '' } = useParams()
-  return <WorkoutDetails key={workoutId} id={workoutId} api={api} timeZone={timeZone} />
+function SavedWorkoutResults({ workout, exerciseApi }: { workout: Workout; exerciseApi: ExerciseApi }) {
+  const exercises = useExercises(exerciseApi)
+  const categories = useExerciseCategories(exerciseApi)
+  const categoriesByExercise = useMemo(() => {
+    const labels = new Map(categories.data?.map(category => [category.id, category.name]))
+    const result = new Map<string, string>()
+    for (const exercise of exercises.data ?? []) {
+      const label = labels.get(exercise.categoryId)
+      if (label) result.set(exercise.id, label)
+    }
+    return result
+  }, [categories.data, exercises.data])
+  return <WorkoutResults workout={workout} categoriesByExercise={categoriesByExercise} />
 }
 
-function WorkoutDetails({ api, timeZone, id }: Props & { id: string }) {
+export function WorkoutDetailsPage(props: CatalogProps) {
+  const { workoutId = '' } = useParams()
+  return <WorkoutDetails key={workoutId} id={workoutId} {...props} />
+}
+
+function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id: string }) {
   const navigate = useNavigate()
   const location = useLocation()
   const client = useQueryClient()
@@ -183,7 +187,29 @@ function WorkoutDetails({ api, timeZone, id }: Props & { id: string }) {
   const pending = useRef(false)
   const alive = useRef(true)
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const deleteTrigger = useRef<HTMLButtonElement>(null)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const actionsTrigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!actionsOpen) return
+    function dismiss(event: PointerEvent | FocusEvent) {
+      if (event.target instanceof Node && !actionsRef.current?.contains(event.target)) setActionsOpen(false)
+    }
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setActionsOpen(false)
+        actionsTrigger.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    document.addEventListener('keydown', dismissOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('keydown', dismissOnEscape)
+    }
+  }, [actionsOpen])
   const checkRef = useRef<HTMLButtonElement>(null)
   const query = useWorkout(api, id, valid && !unavailable)
   const workout = query.data
@@ -265,7 +291,7 @@ function WorkoutDetails({ api, timeZone, id }: Props & { id: string }) {
   function closeDialog() {
     if (pending.current || deleteState === 'unknown' || deleteState === 'check-error') return
     setDeleteState('closed')
-    deleteTrigger.current?.focus()
+    actionsTrigger.current?.focus()
   }
 
   const start = workout ? formatStart(workout.startedAt, timeZone) : undefined
@@ -278,29 +304,41 @@ function WorkoutDetails({ api, timeZone, id }: Props & { id: string }) {
   }, [deleteState])
 
   return <section className="workout-page workout-details" data-delete-state={deleteState}>
-    <Button className="workout-back-action" tone="text" onClick={() => void navigate(back)}>Назад</Button>
-    <header className="workout-page-header">
+    <header className="workout-detail-header">
       <h1>Тренировка</h1>
-      {!missing && workout && start && <Button tone="secondary" className="workout-edit-action"
-        onClick={() => void navigate(`/workouts/${id}/edit`, { state: { from: back } satisfies ReturnState })}>Редактировать</Button>}
+      {!missing && workout && start && <time dateTime={workout.startedAt} title={timeZone}>
+        {start.date}, {start.weekday} · {start.time}
+      </time>}
     </header>
+    <div className="workout-toolbar">
+      <Button className="workout-back-action" tone="text" onClick={() => void navigate(back)}>
+        <Icon name="chevron-left" size="small" /> Назад
+      </Button>
+      {!missing && workout && start && <div className="workout-toolbar-actions">
+        <Button className="workout-edit-action" tone="secondary"
+          onClick={() => void navigate(`/workouts/${id}/edit`, { state: { from: back } satisfies ReturnState })}>
+          <Icon name="pencil" size="small" /> Редактировать
+        </Button>
+        <div ref={actionsRef} className="workout-more">
+          <IconButton ref={actionsTrigger} label="Дополнительные действия" title="Дополнительные действия"
+            aria-expanded={actionsOpen} aria-controls="workout-more-actions"
+            icon={<Icon name="ellipsis-vertical" />} onClick={() => setActionsOpen(open => !open)} />
+          <div id="workout-more-actions" hidden={!actionsOpen} className="workout-more-actions">
+            <Button tone="text" onClick={() => {
+              actionsTrigger.current?.focus()
+              setActionsOpen(false)
+              setDeleteState('confirm')
+            }}>Удалить тренировку</Button>
+          </div>
+        </div>
+      </div>}
+    </div>
     {missing ? <MissingWorkout /> : !workout || !start
       ? <WorkoutReadState error={query.error} retry={() => void query.refetch()} />
       : <>
-        <h2 className="workout-start"><time dateTime={workout.startedAt}>{start.date}, {start.weekday} · {start.time}</time></h2>
-        <p className="workout-time-zone">{timeZone}</p>
         {query.isRefetchError && deleteState === 'closed' && <ContentState state="refresh-error" title="Не удалось обновить тренировку"
           action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
-        {workout.exercises.map(exercise => <Card key={exercise.id} heading={exercise.name} className="workout-exercise-detail">
-          <p className="workout-exercise-type">{exerciseTypeLabels[exercise.type]}</p>
-          <ol className="workout-set-list">
-            {exercise.sets.map((set, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: The API returns ordered, read-only sets without IDs or row-local state.
-              <li key={index}><ListRow title={`Подход ${index + 1}`} metadata={formatSet(set)} /></li>
-            ))}
-          </ol>
-        </Card>)}
-        <Button ref={deleteTrigger} tone="danger" className="workout-delete-action" onClick={() => setDeleteState('confirm')}>Удалить тренировку</Button>
+        <SavedWorkoutResults workout={workout} exerciseApi={exerciseApi} />
         {deleteState !== 'closed' && <Dialog open layout="wide" initialFocusRef={cancelRef}
           closeOnEscape={!busy && !verifying} onClose={closeDialog}
           title={verifying ? 'Проверьте, удалилась ли тренировка' : deleteState === 'available' ? 'Тренировка ещё доступна' : 'Удалить тренировку?'}
@@ -323,7 +361,7 @@ function WorkoutDetails({ api, timeZone, id }: Props & { id: string }) {
   </section>
 }
 
-export function NewWorkoutPage({ api, exerciseApi, timeZone }: EditorProps) {
+export function NewWorkoutPage({ api, exerciseApi, timeZone }: CatalogProps) {
   const client = useQueryClient()
   const navigate = useNavigate()
   function onSaved(workout: Workout) {
@@ -334,12 +372,12 @@ export function NewWorkoutPage({ api, exerciseApi, timeZone }: EditorProps) {
     onSaved={onSaved} onCancel={() => void navigate('/workouts')} />
 }
 
-export function EditWorkoutPage(props: EditorProps) {
+export function EditWorkoutPage(props: CatalogProps) {
   const { workoutId = '' } = useParams()
   return <WorkoutEdit key={workoutId} id={workoutId} {...props} />
 }
 
-function WorkoutEdit({ id, api, exerciseApi, timeZone }: EditorProps & { id: string }) {
+function WorkoutEdit({ id, api, exerciseApi, timeZone }: CatalogProps & { id: string }) {
   const client = useQueryClient()
   const location = useLocation()
   const navigate = useNavigate()

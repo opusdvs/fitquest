@@ -1,65 +1,27 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
+import { action, button, newWorkout, saveWorkout, selectExercise, signIn } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
-const password = 'FitQuest test account password'
 const workoutsEndpoint = '**/api/v1/workouts'
 const viewportSizes = [[320, 844], [359, 844], [360, 844], [390, 844], [768, 1024], [1023, 800], [1024, 800], [1280, 800], [1440, 900]]
 
-async function signIn(page: Page) {
-  const email = `fitquest-${randomUUID()}@example.test`
-  await page.goto('/register')
-  await page.getByLabel('Электронная почта', { exact: true }).fill(email)
-  await page.getByLabel('Пароль', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Зарегистрироваться', exact: true }).click()
-  await expect(page).toHaveURL(/\/login$/)
-  await page.getByLabel('Электронная почта', { exact: true }).fill(email)
-  await page.getByLabel('Пароль', { exact: true }).fill(password)
-  await button(page, 'Войти').click()
-  await expect(page).toHaveURL(/\/workouts$/)
-}
-
-function button(page: Page, name: string) {
-  return page.getByRole('button', { name, exact: true })
-}
-
-function action(page: Page, name: string) {
-  return button(page, name).or(page.getByRole('link', { name, exact: true }))
-}
-
-async function newWorkout(page: Page) {
-  await action(page, 'Записать тренировку').click()
-  await expect(page).toHaveURL(/\/workouts\/new$/)
-}
-
-async function selectExercise(page: Page, name: string) {
-  await button(page, 'Добавить упражнение').click()
-  await page.getByText(name, { exact: true }).filter({ visible: true }).click()
-}
-
 async function fillStrength(page: Page) {
   await selectExercise(page, 'Жим гантелей')
+  await button(page, 'Добавить подход').last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByLabel(/Повторения/).first().fill('12')
   await page.getByLabel(/Вес/).first().fill('12,345')
 }
 
 async function fillCardio(page: Page) {
   await selectExercise(page, 'Бег')
+  await button(page, 'Добавить подход').last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByLabel(/Минуты/).first().fill('8')
   await page.getByLabel(/Секунды/).first().fill('30')
   await page.getByLabel(/Дистанция/).first().fill('1,234')
-}
-
-async function saveWorkout(page: Page, method: 'POST' | 'PATCH') {
-  const responsePromise = page.waitForResponse(response =>
-    /\/api\/v1\/workouts(?:\/[^/?]+)?$/.test(response.url()) && response.request().method() === method,
-  )
-  await button(page, 'Сохранить').click()
-  const response = await responsePromise
-  expect(response.status()).toBe(method === 'POST' ? 201 : 200)
-  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
-  return response.request().postDataJSON()
 }
 
 test('смешанная тренировка, полная точность, редактирование, перезагрузка, адаптивность и удаление', async ({ page }, testInfo) => {
@@ -83,6 +45,7 @@ test('смешанная тренировка, полная точность, р
     await page.setViewportSize({ width, height })
     await page.screenshot({ path: testInfo.outputPath(`workout-new-empty-${width}.png`) })
   }
+  await page.getByRole('button', { name: /Начало тренировки/ }).click()
   await page.getByLabel('Дата', { exact: true }).fill('2026-11-30')
   await page.getByLabel('Время', { exact: true }).fill('12:15')
   await fillStrength(page)
@@ -118,8 +81,8 @@ test('смешанная тренировка, полная точность, р
   await page.reload()
   await expect(page.getByText('Жим гантелей', { exact: true })).toBeVisible()
   await expect(page.getByText('Бег', { exact: true })).toBeVisible()
-  await expect(page.getByText(/12[,.]345/)).toBeVisible()
-  await expect(page.getByText(/1[,.]234/)).toBeVisible()
+  await expect(page.getByRole('cell', { name: '12,345 кг', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '1,234 км', exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('workout-details-1440.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: testInfo.outputPath('workout-details-390.png') })
@@ -130,15 +93,18 @@ test('смешанная тренировка, полная точность, р
   await expect(page).toHaveURL(detailsUrl)
   await action(page, 'Редактировать').click()
   await expect(page).toHaveURL(/\/edit$/)
+  await page.getByRole('button', { name: /Жим гантелей/, expanded: false }).click()
   await expect(page.getByLabel(/Повторения/).first()).toHaveValue('12')
   await page.getByLabel(/Повторения/).first().fill('13')
+  await page.getByRole('button', { name: /Бег/, expanded: false }).click()
   await page.getByLabel(/Дистанция/).first().fill('0')
   const changed = await saveWorkout(page, 'PATCH')
   expect(changed.startedAt).toBe(created.startedAt)
   expect(changed.exercises[0]).toMatchObject({ id: expect.any(String), sets: [{ type: 'strength', repetitions: 13, weightGrams: 12345 }] })
   expect(changed.exercises[1]).toMatchObject({ id: expect.any(String), sets: [{ type: 'cardio', durationSeconds: 510, distanceMeters: 0 }] })
   await page.reload()
-  await expect(page.getByText(/13/).filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Подходы: Жим гантелей' }).getByRole('cell', { name: '13', exact: true })).toBeVisible()
+  await action(page, 'Дополнительные действия').click()
   await action(page, 'Удалить тренировку').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -161,6 +127,7 @@ test('пропущенное время, неоднозначное время �
   await expect(page.getByText('Часовой пояс сохранён')).toBeVisible()
   await page.getByRole('link', { name: 'История', exact: true }).filter({ visible: true }).click()
   await newWorkout(page)
+  await page.getByRole('button', { name: /Начало тренировки/ }).click()
   const date = page.getByLabel('Дата', { exact: true })
   const time = page.getByLabel('Время', { exact: true })
   await date.fill('2026-03-29')
@@ -281,9 +248,12 @@ test('личное упражнение из редактора, несколь�
   await expect(dialog).not.toBeVisible()
   await expect(page.getByText(name, { exact: true })).toBeVisible()
   await expect(page.getByLabel(/Повторения/).first()).toHaveValue('12')
+  await button(page, 'Добавить подход').last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByLabel(/Минуты/).first().fill('1')
   await page.getByLabel(/Секунды/).first().fill('0')
   await page.getByRole('button', { name: 'Добавить подход', exact: true }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await expect(page.getByLabel(/Повторения/)).toHaveCount(2)
   await page.getByRole('button', { name: 'Удалить подход 2', exact: true }).click()
   await expect(page.getByLabel(/Повторения/)).toHaveCount(1)
@@ -332,6 +302,7 @@ test('потерянный ответ DELETE: сохранённая запис�
     }
     await route.abort()
   })
+  await action(page, 'Дополнительные действия').click()
   await action(page, 'Удалить тренировку').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()
@@ -378,4 +349,53 @@ test('смена сессии в другой вкладке очищает че
   await newWorkout(page)
   await expect(page.getByLabel(/Повторения/)).toHaveCount(0)
   await expect(page.getByText('Добавьте первое упражнение', { exact: true })).toBeVisible()
+})
+
+test('сохраняет упражнения без подходов, пустые строки и частичные результаты', async ({ page }, info) => {
+  await signIn(page)
+  await newWorkout(page)
+  await selectExercise(page, 'Приседания')
+  await selectExercise(page, 'Жим гантелей')
+  const addSet = button(page, 'Добавить подход')
+  await addSet.last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
+  await addSet.last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
+  await expect(addSet.last()).toBeFocused()
+  await page.getByLabel(/Повторения/).nth(1).fill('8')
+  await fillCardio(page)
+  const created = await saveWorkout(page, 'POST')
+  expect(created.exercises.map((exercise: { sets: unknown[] }) => exercise.sets)).toEqual([
+    [], [{ type: 'strength' }, { type: 'strength', repetitions: 8 }],
+    [{ type: 'cardio', durationSeconds: 510, distanceMeters: 1234 }],
+  ])
+
+  const path = new URL(page.url()).pathname
+  await page.reload()
+  const cards = page.getByRole('article')
+  await expect(cards.getByRole('heading')).toHaveText([/Приседания/, /Жим гантелей/, /Бег/])
+  await expect(cards.first().getByText('Подходов пока нет')).toBeVisible()
+  await expect(cards.nth(1).getByRole('cell')).toHaveText(['—', '—', '—', '—', '8', '—'])
+  await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '3', '8', '8 мин 30 с'])
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await page.screenshot({ path: info.outputPath(`partial-workout-${width}.png`) })
+  }
+
+  await action(page, 'Редактировать').click()
+  await page.getByRole('button', { name: /Жим гантелей/, expanded: false }).click()
+  const weights = page.getByLabel(/Вес/)
+  await expect(weights.first()).toHaveValue('')
+  await expect(weights.nth(1)).toHaveValue('')
+  await weights.nth(1).fill('0')
+  await page.getByRole('button', { name: /Бег/, expanded: false }).click()
+  await page.locator('[data-exercise-key]').last().getByRole('button', { name: 'Удалить подход 1' }).click()
+  await saveWorkout(page, 'PATCH')
+  await action(page, 'Назад').click()
+  await page.locator(`a[href="${path}"]`).click()
+  await page.reload()
+  await expect(cards.nth(1).getByRole('cell')).toHaveText(['—', '—', '—', '0 кг', '8', '0 кг'])
+  await expect(cards.last().getByText('Подходов пока нет')).toBeVisible()
+  await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '2', '8', '0 кг'])
 })

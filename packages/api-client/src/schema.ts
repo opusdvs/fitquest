@@ -297,9 +297,9 @@ export interface components {
              * @enum {string}
              */
             type: "strength";
-            repetitions: number;
+            repetitions?: number;
             /** @description Вес в граммах. Ноль означает подход без отягощения. */
-            weightGrams: number;
+            weightGrams?: number;
         };
         CardioSet: {
             /**
@@ -307,12 +307,38 @@ export interface components {
              * @enum {string}
              */
             type: "cardio";
-            durationSeconds: number;
+            durationSeconds?: number;
             /** @description Дистанция в метрах. Отсутствие поля означает, что дистанция не указана. */
             distanceMeters?: number;
         };
         WorkoutSet: components["schemas"]["StrengthSet"] | components["schemas"]["CardioSet"];
-        /** @description Подходы в порядке выполнения. Тип каждого подхода совпадает с типом упражнения. */
+        /**
+         * @description Пустой массив сохраняет упражнение без подходов. Каждый элемент сохраняет отдельный подход в порядке ввода. Тип совпадает с типом упражнения. Пропущенные показатели опускаются, явный null недопустим.
+         * @example []
+         * @example [
+         *       {
+         *         "type": "strength"
+         *       },
+         *       {
+         *         "type": "strength",
+         *         "repetitions": 8
+         *       },
+         *       {
+         *         "type": "strength",
+         *         "repetitions": 8,
+         *         "weightGrams": 0
+         *       }
+         *     ]
+         * @example [
+         *       {
+         *         "type": "cardio"
+         *       },
+         *       {
+         *         "type": "cardio",
+         *         "distanceMeters": 0
+         *       }
+         *     ]
+         */
         WorkoutSetList: components["schemas"]["WorkoutSet"][];
         NewWorkoutExercise: {
             exerciseId: components["schemas"]["Identifier"];

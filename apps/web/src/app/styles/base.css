@@ -1,4 +1,5 @@
 @import './tokens.css';
+@import './workout-detail-theme.css';
 
 @font-face {
   font-family: Inter;

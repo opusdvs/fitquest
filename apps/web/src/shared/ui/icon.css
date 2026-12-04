@@ -79,3 +79,11 @@
 .fq-icon[data-icon='trash-2'] {
   --icon-image: url('../../../assets/icons/trash-2.svg');
 }
+
+.fq-icon[data-icon='ellipsis-vertical'] {
+  --icon-image: url('../../../assets/icons/ellipsis-vertical.svg');
+}
+
+.fq-icon[data-icon='pencil'] {
+  --icon-image: url('../../../assets/icons/pencil.svg');
+}
