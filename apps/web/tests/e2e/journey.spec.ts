@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
-import { setButton, updateWorkout } from './workout-helpers'
+import { newWorkout, readWorkout, setButton, updateWorkout } from './workout-helpers'
 
 const accountsFile = process.env.FITQUEST_E2E_ACCOUNTS_FILE
 
@@ -107,7 +107,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await capture('catalog')
 
       await nav(page, 'История').click()
-      await button(page, 'Записать тренировку').click()
+      await newWorkout(page)
       await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
       await page.getByLabel('Время', { exact: true }).fill('12:15')
@@ -134,13 +134,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.getByRole('dialog').getByLabel('Дистанция', { exact: true }).fill('0,345')
       await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
       await capture('editor')
-      const saved = page.waitForResponse(response =>
-        response.request().method() === 'POST' && response.url().endsWith('/api/v1/workouts'))
-      await button(page, 'Сохранить').click()
-      const created = await saved
-      expect(created.status()).toBe(201)
-      expect(created.request().postDataJSON().startedAt).toBe('2026-10-20T09:15:00Z')
-      expect(created.request().postDataJSON().exercises.map((exercise: { sets: unknown[] }) => exercise.sets.length)).toEqual([2, 2])
+      const created = await readWorkout(page)
+      expect(created.startedAt).toBe('2026-10-20T09:15:00Z')
+      expect(created.exercises.map((exercise: { sets: unknown[] }) => exercise.sets.length)).toEqual([2, 2])
       await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
       const detailPath = new URL(page.url()).pathname
       await page.reload()
@@ -163,7 +159,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.reload()
       await expect(setButton(page, 2, name)).toContainText('21,5 кг')
       await nav(page, 'История').click()
-      await button(page, 'Записать тренировку').click()
+      await newWorkout(page)
       await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
       await page.getByLabel('Время', { exact: true }).fill('14:00')
@@ -173,7 +169,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('8')
       await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('15')
       await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
-      await button(page, 'Сохранить').click()
+      await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
       await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
       const secondPath = new URL(page.url()).pathname
       expect(secondPath).not.toBe(detailPath)

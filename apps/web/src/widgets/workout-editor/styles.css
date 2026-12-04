@@ -237,12 +237,14 @@
 .workout-editor__add-icon { display: none; }
 
 @media (width < 1024px) {
-  .workout-editor[data-saved="true"] {
+  .workout-editor {
     --workout-add-size: calc(var(--fq-size-control-min) + var(--fq-space-inline-standard));
-    padding-block-end: calc(var(--workout-add-size) + var(--fq-space-inline-standard));
+    --fq-focus-overlay-bottom: calc(var(--workout-add-size) + var(--fq-space-inline-standard));
+    padding-block-end: var(--fq-focus-overlay-bottom);
   }
 
-  .workout-editor[data-saved="true"] [data-add-exercise] {
+  .workout-editor [data-add-exercise] {
+    --fq-focus-overlay-bottom: 0px;
     position: fixed;
     z-index: 1;
     inset-inline-end: max(var(--fq-space-page-default), env(safe-area-inset-right));
@@ -253,6 +255,6 @@
     border-radius: 50%;
   }
 
-  .workout-editor[data-saved="true"] .workout-editor__add-label { display: none; }
-  .workout-editor[data-saved="true"] .workout-editor__add-icon { display: inline-flex; }
+  .workout-editor .workout-editor__add-label { display: none; }
+  .workout-editor .workout-editor__add-icon { display: inline-flex; }
 }

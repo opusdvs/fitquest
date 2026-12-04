@@ -74,7 +74,7 @@
 .fq-app-navigation main :focus-visible {
   scroll-margin-block:
     calc(var(--fq-header-actual, var(--fq-size-navigation-header)) + var(--fq-space-inline-standard))
-    calc(var(--fq-bottom-actual, var(--fq-size-navigation-bottom)) + var(--fq-space-inline-standard));
+    calc(var(--fq-bottom-actual, var(--fq-size-navigation-bottom)) + var(--fq-space-inline-standard) + var(--fq-focus-overlay-bottom, 0px));
 }
 
 @media (width < 360px) {

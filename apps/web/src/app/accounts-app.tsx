@@ -6,7 +6,7 @@ import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
 import { CalendarPage } from '../pages/calendar'
 import { ExercisesPage } from '../pages/exercises'
-import { WorkoutHistoryPage, WorkoutDetailsPage, NewWorkoutPage, WorkoutEditRedirect } from '../pages/workouts'
+import { WorkoutHistoryPage, WorkoutDetailsPage, WorkoutEditRedirect } from '../pages/workouts'
 import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, type CalendarApi, type WorkoutApi } from '../entities/workout'
 import type { ExerciseApi } from '../entities/exercise'
 import { accountApi, exerciseApi, workoutApi, type Profile } from '../shared/api'
@@ -155,7 +155,6 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
       : path === '/exercises' ? 'Упражнения'
       : path === '/calendar' ? 'Календарь'
       : path === '/workouts' ? 'История'
-      : path === '/workouts/new' ? 'Новая тренировка'
       : /^\/workouts\/[^/]+$/.test(path) ? 'Тренировка'
       : path === '/' ? undefined : 'Страница не найдена'
     document.title = title ? `${title} — FitQuest` : 'FitQuest'
@@ -245,9 +244,9 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
                 }
               />
               <Route path="/exercises" element={<ExercisesPage api={runtime.exercises} />} />
-              <Route path="/calendar" element={<CalendarPage api={runtime.calendar} timeZone={profile.timeZone} />} />
+              <Route path="/calendar" element={<CalendarPage api={runtime.calendar} workoutApi={runtime.workouts} timeZone={profile.timeZone} />} />
               <Route path="/workouts" element={<WorkoutHistoryPage api={runtime.workouts} timeZone={profile.timeZone} />} />
-              <Route path="/workouts/new" element={<NewWorkoutPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
+              <Route path="/workouts/new" element={<Navigate to="/calendar" replace />} />
               <Route path="/workouts/:workoutId" element={<WorkoutDetailsPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
               <Route path="/workouts/:workoutId/edit" element={<WorkoutEditRedirect />} />
               <Route path="*" element={<><h1>Страница не найдена</h1><Link to="/workouts">В историю</Link></>} />

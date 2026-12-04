@@ -28,11 +28,11 @@ export function draftSet(set: WorkoutSet, setKey?: string): SetInput {
   return draft
 }
 
-export function initExercises(workout?: Workout, existing?: DraftExercise[]): DraftExercise[] {
-  return workout?.exercises.map((item, index) => ({
+export function initExercises(workout: Workout, existing?: DraftExercise[]): DraftExercise[] {
+  return workout.exercises.map((item, index) => ({
     ...item, key: existing?.[index]?.key ?? key(),
     sets: item.sets.map((set, setIndex) => draftSet(set, existing?.[index]?.sets[setIndex]?.key)),
-  })) ?? []
+  }))
 }
 
 export function replaceExercise(current: DraftExercise, exercise: Exercise): DraftExercise {

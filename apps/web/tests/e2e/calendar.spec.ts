@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
-import { updateWorkout } from './workout-helpers'
+import { newWorkout, updateWorkout } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
@@ -64,24 +64,21 @@ async function createExercise(page: Page) {
 
 async function createWorkout(page: Page, exercise: string, date: string, time: string, offset?: string) {
   await nav(page, 'История').click()
-  await button(page, 'Записать тренировку').click()
+  await newWorkout(page)
   await page.getByRole('button', { name: /Начало тренировки/ }).click()
   await page.getByLabel('Дата', { exact: true }).fill(date)
-  await page.getByLabel('Время', { exact: true }).fill(time)
-  await button(page, 'Добавить упражнение').click()
-  await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
+  const timeField = page.getByLabel('Время', { exact: true })
+  await timeField.fill(time)
+  if (offset) await page.getByLabel('Смещение UTC').selectOption(offset)
+  await updateWorkout(page, () => timeField.press('Enter'))
+  await updateWorkout(page, async () => {
+    await button(page, 'Добавить упражнение').click()
+    await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
+  })
   await button(page, 'Добавить подход').click()
   await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('8')
   await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('15')
-  await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
-  if (offset) {
-    await button(page, 'Сохранить').click()
-    await page.getByLabel('Смещение UTC').selectOption(offset)
-  }
-  const response = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/v1/workouts'))
-  await button(page, 'Сохранить').click()
-  expect((await response).status()).toBe(201)
-  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
+  await updateWorkout(page, () => page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click())
   return new URL(page.url()).pathname
 }
 
@@ -256,50 +253,40 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await day(page, 25).click()
     await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`calendar-create-empty-${width}.png`) })
-    await button(page, 'Создать тренировку').focus()
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/\/workouts\/new$/)
+    const created = await newWorkout(page, 'calendar', true)
+    expect(created.startedAt).toBe('2026-10-24T21:30:00Z')
     await page.getByRole('button', { name: /Начало тренировки/ }).click()
     await expect(page.getByLabel('Дата', { exact: true })).toHaveValue('2026-10-25')
     await expect(page.getByLabel('Время', { exact: true })).toHaveValue('00:30')
-    await button(page, 'Отмена').click()
-    await expect(page).toHaveURL(new RegExp(`${selectedUrl.replace('?', '\\?')}$`))
-    await expect(button(page, 'Создать тренировку')).toBeFocused()
-    await expect(workouts(page)).toHaveCount(0)
-    await page.goBack()
-    await expect(page).toHaveURL(/\/calendar\?month=2026-10$/)
-    await day(page, 25).click()
-
-    await button(page, 'Создать тренировку').click()
-    await button(page, 'Добавить упражнение').click()
-    await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
-    const response = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/v1/workouts'))
-    await button(page, 'Сохранить').click()
-    const created = await response
-    expect(created.status()).toBe(201)
-    expect((await created.json()).startedAt).toBe('2026-10-24T21:30:00Z')
-    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
+    await updateWorkout(page, async () => {
+      await button(page, 'Добавить упражнение').click()
+      await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
+    })
     const detailPath = new URL(page.url()).pathname
     await button(page, 'Назад').click()
     await expect(workouts(page)).toHaveCount(1)
     await expect(workouts(page).first()).toHaveAttribute('href', detailPath)
     await expect(workouts(page).first()).toContainText('00:30')
+    await expect(workouts(page).first()).toBeFocused()
     await page.reload()
     await expect(workouts(page).first()).toHaveAttribute('href', detailPath)
     await page.screenshot({ path: testInfo.outputPath(`calendar-created-${width}.png`) })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-    await button(page, 'Создать тренировку').click()
+    await newWorkout(page, 'calendar')
     await page.getByRole('button', { name: /Начало тренировки/ }).click()
     await page.getByLabel('Дата', { exact: true }).fill('2026-11-01')
     await page.getByLabel('Время', { exact: true }).fill('12:15')
-    await button(page, 'Добавить упражнение').click()
-    await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
-    await button(page, 'Сохранить').click()
-    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
+    await updateWorkout(page, () => page.getByLabel('Время', { exact: true }).press('Enter'))
+    await updateWorkout(page, async () => {
+      await button(page, 'Добавить упражнение').click()
+      await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
+    })
     const movedPath = new URL(page.url()).pathname
     await button(page, 'Назад').click()
-    await expect(page).toHaveURL(/\/calendar\?month=2026-11&day=2026-11-01$/)
+    await expect(page).toHaveURL(new RegExp(`${selectedUrl.replace('?', '\\?')}$`))
+    await expect(workouts(page)).toHaveCount(1)
+    await page.goto('/calendar?month=2026-11&day=2026-11-01')
     await expect(workouts(page).first()).toHaveAttribute('href', movedPath)
     await nav(page, 'История').click()
     await expect(page.locator(`a[href="${detailPath}"]`)).toBeVisible()
@@ -309,3 +296,35 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await expect(page.locator(`a[href="${movedPath}"]`)).toBeVisible()
   })
 }
+
+test('создание в ожидании ответа не меняет выбранный позже день или страницу', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-02T22:30:00Z'))
+  await signIn(page)
+  await page.goto(selectedUrl)
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let writes = 0
+  await page.route('**/api/v1/workouts', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes++
+    await pending
+    await route.continue()
+  })
+  try {
+    const requested = page.waitForRequest(request => request.url().endsWith('/api/v1/workouts') && request.method() === 'POST')
+    await button(page, 'Создать тренировку').click()
+    await requested
+    await day(page, 26).click()
+    await expect(page).toHaveURL(/day=2026-10-26$/)
+    await nav(page, 'История').click()
+    await expect(page).toHaveURL(/\/workouts$/)
+    // The other source also blocks creation while this session has a pending write.
+    await expect(page.locator('button[data-loading="true"]')).toHaveCount(1)
+  } finally {
+    release()
+  }
+  const rows = page.getByRole('list', { name: 'Тренировки' }).getByRole('link')
+  await expect(rows).toHaveCount(1)
+  expect(writes).toBe(1)
+  await expect(page).toHaveURL(/\/workouts$/)
+})

@@ -1,11 +1,11 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
-import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type CalendarView, type WorkoutApi } from '../../entities/workout'
+import { cacheWorkout, refreshWorkoutLists, historyViewQueryKey, isWorkoutId, useWorkout, useWorkoutHistory, workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
-import { calendarDay, localFields } from '../../shared/lib/workout-values'
+import { useCreateWorkout } from '../../features/create-workout'
 import { Button, ContentState, Dialog, ListRow, Notice } from '../../shared/ui'
 import { WorkoutEditor } from '../../widgets/workout-editor'
 import { WorkoutSummary } from './workout-summary'
@@ -14,7 +14,6 @@ import './styles.css'
 type Props = { api: WorkoutApi; timeZone: string }
 type CatalogProps = Props & { exerciseApi: ExerciseApi }
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type HistoryView = { scroll: number; selected: string }
 type ReturnState = { from?: string; deleted?: boolean }
 
@@ -45,25 +44,18 @@ function abortError(error: unknown): boolean {
 
 async function refreshLists(client: QueryClient) {
   await Promise.all([
-    client.cancelQueries({ queryKey: workoutHistoryQueryKey }),
-    client.cancelQueries({ queryKey: exerciseHistoryQueryKey }),
-    client.cancelQueries({ queryKey: calendarQueryKey }),
-  ])
-  client.removeQueries({ queryKey: historyViewQueryKey })
-  await Promise.all([
-    client.resetQueries({ queryKey: workoutHistoryQueryKey }),
-    client.resetQueries({ queryKey: exerciseHistoryQueryKey }),
-    client.invalidateQueries({ queryKey: calendarQueryKey }),
+    refreshWorkoutLists(client),
+    (async () => {
+      await client.cancelQueries({ queryKey: exerciseHistoryQueryKey })
+      await client.resetQueries({ queryKey: exerciseHistoryQueryKey })
+    })(),
   ])
 }
 
 function cacheSavedWorkout(client: QueryClient, workout: Workout) {
-  // Query cancellation aborts pending reads before the confirmed mutation
-  // response is written to the detail cache.
-  void client.cancelQueries({ queryKey: workoutDetailQueryKey(workout.id) })
-  const saved = client.setQueryData<Workout>(workoutDetailQueryKey(workout.id), workout)
+  const saved = cacheWorkout(client, workout)
   void refreshLists(client)
-  return saved ?? workout
+  return saved
 }
 
 export function WorkoutHistoryPage({ api, timeZone }: Props) {
@@ -71,6 +63,7 @@ export function WorkoutHistoryPage({ api, timeZone }: Props) {
   const navigate = useNavigate()
   const location = useLocation()
   const query = useWorkoutHistory(api)
+  const creation = useCreateWorkout(api, timeZone, '/workouts')
   const seen = new Set<string>()
   const items = (query.data?.pages.flatMap(page => page.items) ?? []).filter(item => {
     if (seen.has(item.id)) return false
@@ -100,26 +93,36 @@ export function WorkoutHistoryPage({ api, timeZone }: Props) {
     void navigate(`/workouts/${id}`, { state: { from: '/workouts' } satisfies ReturnState })
   }
 
-  function startWorkout() {
-    client.removeQueries({ queryKey: historyViewQueryKey })
-    void navigate('/workouts/new')
-  }
-
   const empty = Boolean(query.data && items.length === 0)
+  const createButtonId = empty ? 'history-create-first-workout' : 'history-create-workout'
+  const createFocused = useRef(false)
+  useLayoutEffect(() => {
+    if (createFocused.current && document.activeElement === document.body) {
+      document.getElementById(createButtonId)?.focus()
+    }
+  }, [createButtonId])
+  const createButtonProps = {
+    id: createButtonId,
+    onFocus: () => { createFocused.current = true },
+    onBlur: () => { createFocused.current = false },
+    loadingLabel: creation.loadingLabel,
+    onClick: creation.create,
+  }
   const deleted = (location.state as ReturnState | undefined)?.deleted === true
   return (
     <section className="workout-page">
       <header className="workout-page-header">
         <h1>История</h1>
-        {!empty && <Button className="workout-create-action" onClick={startWorkout}>Записать тренировку</Button>}
+        {!empty && <Button className="workout-create-action" {...createButtonProps}>{creation.retry ? 'Повторить создание' : 'Записать тренировку'}</Button>}
       </header>
+      {creation.message}
       {deleted && <Notice tone="success">Тренировка удалена</Notice>}
       {!query.data && query.isPending && <ContentState state="loading" title="Загружаем историю…" message="Данные появятся после загрузки." />}
       {!query.data && query.isError && <ContentState state="error" title="Не удалось загрузить историю"
         message="Проверьте соединение и повторите." action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
       {empty && <div className="workout-empty">
         <ContentState state="empty" title="Пока нет тренировок" message="Запишите первую тренировку." />
-        <Button onClick={startWorkout}>Записать тренировку</Button>
+        <Button {...createButtonProps}>{creation.retry ? 'Повторить создание' : 'Записать тренировку'}</Button>
       </div>}
       {query.data && query.isFetching && !query.isFetchingNextPage && <ContentState state="loading"
         title="Обновляем историю…" message="Показанные записи остаются доступны." />}
@@ -170,7 +173,7 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
   const navigate = useNavigate()
   const location = useLocation()
   const client = useQueryClient()
-  const valid = uuidPattern.test(id)
+  const valid = isWorkoutId(id)
   const [unavailable, setUnavailable] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const deleteOpener = useRef<HTMLElement | null>(null)
@@ -337,28 +340,6 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
       {deleteState === 'available' && <Notice tone="error" role="alert">Запись ещё доступна. Можно повторить удаление.</Notice>}
     </Dialog>}
   </div>
-}
-
-export function NewWorkoutPage({ api, exerciseApi, timeZone }: CatalogProps) {
-  const client = useQueryClient()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const back = returnFrom(location.state)
-  const params = new URLSearchParams(back.split('?')[1])
-  const initialDate = calendarDay(params.get('day') ?? '', params.get('month'))
-  function onSaved(workout: Workout) {
-    cacheSavedWorkout(client, workout)
-    let from = back
-    if (initialDate) {
-      const { date } = localFields(workout.startedAt, timeZone)
-      const search = new URLSearchParams({ month: date.slice(0, 7), day: date }).toString()
-      from = `/calendar?${search}`
-      client.setQueryData(calendarViewQueryKey, { search, workoutId: workout.id } satisfies CalendarView)
-    }
-    void navigate(`/workouts/${workout.id}`, { replace: true, state: { from } satisfies ReturnState })
-  }
-  return <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone={timeZone} initialDate={initialDate}
-    onSaved={onSaved} onCancel={() => { if (initialDate) void navigate(-1); else void navigate(back) }} />
 }
 
 export function WorkoutEditRedirect() {
