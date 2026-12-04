@@ -20,7 +20,8 @@ func TestWorkoutValidation(t *testing.T) {
 		replacing bool
 		wantField string
 	}{
-		{name: "no exercises", wantField: "/exercises"},
+		{name: "create without exercises", input: Input{Exercises: []ExerciseInput{}}},
+		{name: "replace with no exercises", input: Input{Exercises: []ExerciseInput{}}, replacing: true},
 		{name: "no sets", input: Input{Exercises: []ExerciseInput{{}}}},
 		{name: "duplicate exercise IDs", input: Input{Exercises: []ExerciseInput{exercise, exercise}}, replacing: true, wantField: "/exercises/1/id"},
 		{name: "create with exercise entry ID", input: Input{Exercises: []ExerciseInput{exercise}}, wantField: "/exercises/0/id"},

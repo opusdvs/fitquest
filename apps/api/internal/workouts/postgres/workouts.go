@@ -213,12 +213,19 @@ func get(ctx context.Context, queries *db.Queries, owner, id uuid.UUID) (workout
 	if len(rows) == 0 {
 		return workouts.Workout{}, workouts.ErrNotFound
 	}
-	workout := workouts.Workout{Summary: summary(rows[0].ID, rows[0].StartedAt)}
+	workout := workouts.Workout{
+		Summary:   summary(rows[0].ID, rows[0].StartedAt),
+		Exercises: []workouts.Exercise{},
+	}
 	for _, row := range rows {
+		if !row.WorkoutExerciseID.Valid {
+			continue
+		}
 		last := len(workout.Exercises) - 1
 		if last < 0 || workout.Exercises[last].ID != row.WorkoutExerciseID.Bytes {
 			workout.Exercises = append(workout.Exercises, workouts.Exercise{
-				ID: row.WorkoutExerciseID.Bytes, ExerciseID: row.ExerciseID.Bytes, Name: row.Name, Type: row.Type,
+				ID: row.WorkoutExerciseID.Bytes, ExerciseID: row.ExerciseID.Bytes,
+				Name: row.Name.String, Type: row.Type.String,
 			})
 			last++
 		}
@@ -227,7 +234,7 @@ func get(ctx context.Context, queries *db.Queries, owner, id uuid.UUID) (workout
 		}
 		exercise := &workout.Exercises[last]
 		exercise.Sets = append(exercise.Sets, workouts.Set{
-			Type: row.Type, Repetitions: number(row.Repetitions), WeightGrams: number(row.WeightGrams),
+			Type: row.Type.String, Repetitions: number(row.Repetitions), WeightGrams: number(row.WeightGrams),
 			DurationSeconds: number(row.DurationSeconds), DistanceMeters: number(row.DistanceMeters),
 		})
 	}

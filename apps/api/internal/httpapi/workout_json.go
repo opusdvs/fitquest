@@ -46,10 +46,15 @@ func readWorkout(w http.ResponseWriter, r *http.Request, replace bool) (workouts
 	} else {
 		return input, workouts.Invalid{Field: "/startedAt", Message: "Укажите время начала тренировки."}
 	}
-	var entries []json.RawMessage
-	if raw, present := fields["exercises"]; present && json.Unmarshal(raw, &entries) != nil {
+	rawExercises, present := fields["exercises"]
+	if !present {
+		return input, workouts.Invalid{Field: "/exercises", Message: "Передайте список упражнений."}
+	}
+	entries := []json.RawMessage{}
+	if json.Unmarshal(rawExercises, &entries) != nil {
 		return input, errInvalidObject
 	}
+	input.Exercises = make([]workouts.ExerciseInput, 0, len(entries))
 	for i, entry := range entries {
 		exercise, err := decodeWorkoutExercise(entry, i, replace)
 		if err != nil {

@@ -21,7 +21,7 @@ test('короткие экраны и пять упражнений в реда
   expect(login.status()).toBe(200)
   const headers = { origin, authorization: `Bearer ${(await login.json()).accessToken}` }
 
-  for (const [url, title] of [['/workouts', 'Пока нет тренировок'], ['/workouts/new', 'Добавьте первое упражнение']]) {
+  for (const [url, title] of [['/workouts', 'Пока нет тренировок'], ['/workouts/new', 'Пока нет упражнений']]) {
     await page.goto(url)
     await expect(page.getByText(title, { exact: true })).toBeVisible()
     await page.evaluate(() => document.fonts.ready)

@@ -26,6 +26,14 @@ it('preserves empty exercises without inventing training volume', () => {
   expect(summary.queryByText('Повторения')).toBeNull()
 })
 
+it('shows zero exercises and sets for a workout without exercises', () => {
+  render(<WorkoutSummary workout={{ id: 'workout', startedAt: '2026-12-03T12:46:00Z', exercises: [] }} />)
+  const summary = screen.getByLabelText('Сводка тренировки')
+  expect(Array.from(summary.querySelectorAll('dt'), term => [term.textContent, term.nextElementSibling?.textContent])).toEqual([
+    ['Упражнения', '0'], ['Подходы', '0'],
+  ])
+})
+
 it('distinguishes missing weight from zero and totals only recorded values', () => {
   const partial: WorkoutSet = { type: 'strength', repetitions: 4 }
   const summary = show([partial, { type: 'strength', repetitions: 5, weightGrams: 0 }])

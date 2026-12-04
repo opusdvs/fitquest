@@ -43,6 +43,7 @@ test-e2e-exercises:
 
 test-e2e-workouts:
 	./scripts/test-e2e.sh workouts.spec.ts
+	./scripts/test-e2e.sh empty-workout.spec.ts
 	./scripts/test-e2e.sh add-set-dialog.spec.ts
 	./scripts/test-e2e.sh exercise-history.spec.ts
 	./scripts/test-e2e.sh horizontal-sets.spec.ts

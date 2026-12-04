@@ -9,7 +9,6 @@ type Props = {
   path: string
   errors: Errors
   onSelectSet: (key?: string) => void
-  lastExercise: boolean
   history: Omit<ExerciseHistoryProps, 'item'>
   onReplace: () => void
   onRemove: () => void
@@ -26,7 +25,7 @@ function setValues(type: DraftExercise['type'], set: SetInput) {
   return [duration, withUnit(set.distance, 'км')]
 }
 
-export function ExerciseCard({ item, path, errors, onSelectSet, onReplace, onRemove, lastExercise, history }: Props) {
+export function ExerciseCard({ item, path, errors, onSelectSet, onReplace, onRemove, history }: Props) {
   const id = useId()
   const [actionsOpen, setActionsOpen] = useState(false)
   const [openEntry, setOpenEntry] = useState<ExerciseHistoryEntry>()
@@ -100,9 +99,7 @@ export function ExerciseCard({ item, path, errors, onSelectSet, onReplace, onRem
           }} />
         {actionsOpen && <fieldset ref={popover} id={`${id}-actions`} className="exercise-card__popover" aria-label="Действия упражнения">
           <Button tone="text" onClick={() => run(onReplace)}>Заменить упражнение</Button>
-          <Button tone="text" disabled={lastExercise} aria-describedby={lastExercise ? `${id}-last` : undefined}
-            onClick={() => run(onRemove)}>Удалить упражнение</Button>
-          {lastExercise && <p className="workout-editor__meta" id={`${id}-last`}>В тренировке должно остаться хотя бы одно упражнение.</p>}
+          <Button tone="text" onClick={() => run(onRemove)}>Удалить упражнение</Button>
           <Button tone="text" aria-disabled={!entry} aria-haspopup="dialog"
             onClick={() => run(() => setOpenEntry(entry))}>Прошлое выполнение</Button>
         </fieldset>}

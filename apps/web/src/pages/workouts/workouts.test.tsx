@@ -161,6 +161,42 @@ describe('workout details and deletion', () => {
     }
   })
 
+  it('retains the draft after a failed last-exercise removal and updates the summary after retry', async () => {
+    const single = { ...workout, exercises: workout.exercises.slice(0, 1) }
+    const empty = { ...workout, exercises: [] }
+    let rejectRemoval!: (error: Error) => void
+    const replaceWorkout = vi.fn<WorkoutApi['replaceWorkout']>()
+      .mockReturnValueOnce(new Promise<Workout>((_, reject) => { rejectRemoval = reject }))
+      .mockResolvedValueOnce(empty)
+    const { api, client, router } = pages(`/workouts/${first}`, {
+      getWorkout: vi.fn().mockResolvedValue(single), replaceWorkout,
+    })
+    const card = within(await screen.findByRole('region', { name: 'Жим' }))
+    fireEvent.click(card.getByRole('button', { name: 'Действия упражнения' }))
+    fireEvent.click(card.getByRole('button', { name: 'Удалить упражнение' }))
+    expect(screen.getByText('Пока нет упражнений')).toBeTruthy()
+    expect(screen.getByText('Сохраняем изменения…')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Удалить тренировку' }).matches(':disabled')).toBe(true)
+    rejectRemoval(new ApiError(500, undefined))
+    const retry = await screen.findByRole('button', { name: 'Повторить сохранение' })
+    expect(screen.getByText('Пока нет упражнений')).toBeTruthy()
+    expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(single)
+    fireEvent.click(retry)
+    await waitFor(() => expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(empty))
+    expect(replaceWorkout.mock.calls).toEqual([
+      [first, { startedAt: workout.startedAt, exercises: [] }],
+      [first, { startedAt: workout.startedAt, exercises: [] }],
+    ])
+    const metrics = screen.getByLabelText('Сводка тренировки')
+    expect(Array.from(metrics.querySelectorAll('dt'), term => [term.textContent, term.nextElementSibling?.textContent])).toEqual([
+      ['Упражнения', '0'], ['Подходы', '0'],
+    ])
+    expect(screen.queryByRole('region', { name: 'Жим' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Добавить упражнение' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe(`/workouts/${first}`)
+    expect(api.deleteWorkout).not.toHaveBeenCalled()
+  })
+
   it('dismisses the actions disclosure on Escape and outside interaction', async () => {
     const { api } = pages(`/workouts/${first}`)
     const card = within(await screen.findByRole('region', { name: 'Велотренажёр' }))

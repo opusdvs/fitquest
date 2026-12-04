@@ -197,7 +197,7 @@ type CreateExerciseInput struct {
 
 // CreateWorkoutInput defines model for CreateWorkoutInput.
 type CreateWorkoutInput struct {
-	// Exercises Упражнения в порядке выполнения.
+	// Exercises Упражнения в порядке выполнения. Массив может быть пустым.
 	Exercises []NewWorkoutExercise `json:"exercises"`
 
 	// StartedAt Момент времени с явным смещением или UTC. Сервер возвращает время в UTC.
@@ -337,7 +337,7 @@ type ReplaceWorkoutExercise struct {
 
 // ReplaceWorkoutInput defines model for ReplaceWorkoutInput.
 type ReplaceWorkoutInput struct {
-	// Exercises Упражнения в новом порядке выполнения. Переданные id должны быть уникальными.
+	// Exercises Упражнения в новом порядке выполнения. Пустой массив удаляет все упражнения, сохраняя тренировку. Переданные id должны быть уникальными.
 	Exercises []ReplaceWorkoutExercise `json:"exercises"`
 
 	// StartedAt Момент времени с явным смещением или UTC. Сервер возвращает время в UTC.
@@ -374,6 +374,7 @@ type UpdateProfileInput struct {
 
 // Workout defines model for Workout.
 type Workout struct {
+	// Exercises Упражнения в порядке выполнения. Массив может быть пустым.
 	Exercises []WorkoutExercise `json:"exercises"`
 	Id        Identifier        `json:"id"`
 
