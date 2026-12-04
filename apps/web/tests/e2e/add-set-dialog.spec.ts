@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { action, newWorkout, saveWorkout, selectExercise, signIn } from './workout-helpers'
+import { newWorkout, saveNewWorkout, selectExercise, signIn, updateWorkout } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   for (const scenario of [
-    { exercise: 'Жим гантелей', field: 'Вес', value: '0', cells: ['0 кг', '—', '—'] },
-    { exercise: 'Бег', field: 'Дистанция', value: '1,234', cells: ['—', '1,234 км'] },
+    { exercise: 'Жим гантелей', field: 'Вес', value: '0', values: ['0 кг', '—'] },
+    { exercise: 'Бег', field: 'Дистанция', value: '1,234', values: ['—', '1,234 км'] },
   ]) {
     test(`диалог подхода при создании и редактировании, ${scenario.exercise}, ${viewport.width}px`, async ({ page }, info) => {
       await page.setViewportSize(viewport)
@@ -16,10 +16,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await selectExercise(page, scenario.exercise)
       const rows = page.locator('[data-exercise-key]')
       const opener = rows.nth(1).getByRole('button', { name: 'Добавить подход', exact: true })
-      const results = page.getByRole('table', { name: `Подходы: ${scenario.exercise}`, exact: true })
+      const sets = rows.nth(1).locator('[data-set-key]')
 
       for (const number of [1, 2]) {
-        if (number === 2) await action(page, 'Редактировать').click()
         await opener.click()
         const dialog = page.getByRole('dialog', { name: `Подход №${number}`, exact: true })
         const field = dialog.getByLabel(scenario.field, { exact: true })
@@ -55,14 +54,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           await field.fill(scenario.value)
         }
         if (number === 1) await add.click()
-        else await field.press('Enter')
+        else await updateWorkout(page, () => field.press('Enter'))
         await expect(opener).toBeFocused()
         await page.setViewportSize(viewport)
-        await saveWorkout(page, number === 1 ? 'POST' : 'PATCH')
+        if (number === 1) await saveNewWorkout(page)
         await page.reload()
-        await expect(page.getByRole('article').first().getByText('Подходов пока нет')).toBeVisible()
-        await expect(results.getByRole('rowheader')).toHaveText(number === 1 ? ['1'] : ['1', '2'])
-        await expect(results.getByRole('row').nth(number).getByRole('cell')).toHaveText(scenario.cells)
+        await expect(rows).toHaveCount(2)
+        await expect(rows.first().locator('[data-set-key]')).toHaveCount(0)
+        await expect(sets).toHaveCount(number)
+        await expect(sets.nth(number - 1)).toHaveAccessibleName(new RegExp(`^Подход №${number}: ${scenario.exercise}`))
+        for (const value of scenario.values) await expect(sets.nth(number - 1)).toContainText(value)
       }
     })
   }

@@ -60,6 +60,7 @@ export function useWorkout(api: WorkoutApi, id: string, enabled = true) {
     queryKey: workoutDetailQueryKey(id),
     queryFn: ({ signal }) => api.getWorkout(id, signal),
     enabled,
+    refetchOnMount: 'always',
     retry: false,
     networkMode: 'always',
   })

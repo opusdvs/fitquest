@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
+import { setButton, updateWorkout } from './workout-helpers'
 
 const accountsFile = process.env.FITQUEST_E2E_ACCOUNTS_FILE
 
@@ -143,29 +144,24 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
       const detailPath = new URL(page.url()).pathname
       await page.reload()
-      await expect(page.locator('header time')).toContainText('12:15')
+      await expect(page.getByRole('button', { name: /Начало тренировки/ })).toContainText('12:15')
       await expect(page.getByText(name, { exact: true })).toBeVisible()
       await expect(page.getByText('Бег', { exact: true })).toBeVisible()
-      await expect(page.getByRole('cell', { name: '12,345 кг', exact: true })).toBeVisible()
-      await expect(page.getByRole('cell', { name: '1,234 км', exact: true })).toBeVisible()
+      await expect(setButton(page, 1, name)).toContainText('12,345 кг')
+      await expect(setButton(page, 1, 'Бег')).toContainText('1,234 км')
       await capture('details')
       await nav(page, 'История').click()
       await page.locator(`a[href="${detailPath}"]`).filter({ visible: true }).click()
       await expect(page).toHaveURL(new RegExp(`${detailPath}$`))
       await expect(page.getByText(name, { exact: true })).toBeVisible()
-      await expect(page.getByRole('cell', { name: '12,345 кг', exact: true })).toBeVisible()
-      await button(page, 'Редактировать').click()
-      await button(page, `Подход №2: ${name}`).click()
+      await expect(setButton(page, 1, name)).toContainText('12,345 кг')
+      await setButton(page, 2, name).click()
       await expect(page.getByRole('dialog').getByLabel('Повторения', { exact: true })).toHaveValue('10')
       await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('21,5')
-      await button(page, 'Применить').click()
-      const changed = page.waitForResponse(response =>
-        response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1${detailPath}`))
-      await button(page, 'Сохранить').click()
-      expect((await changed).status()).toBe(200)
+      await updateWorkout(page, () => button(page, 'Применить').click())
       await expect(page).toHaveURL(new RegExp(`${detailPath}$`))
       await page.reload()
-      await expect(page.getByRole('cell', { name: '21,5 кг', exact: true })).toBeVisible()
+      await expect(setButton(page, 2, name)).toContainText('21,5 кг')
       await nav(page, 'История').click()
       await button(page, 'Записать тренировку').click()
       await page.getByRole('button', { name: /Начало тренировки/ }).click()
@@ -191,7 +187,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await capture('calendar')
       await calendarLinks.last().click()
       await expect(page.getByText(name, { exact: true })).toBeVisible()
-      await button(page, 'Дополнительные действия').click()
       await button(page, 'Удалить тренировку').click()
       const deleted = page.waitForResponse(response =>
         response.request().method() === 'DELETE' && response.url().endsWith(`/api/v1${secondPath}`))

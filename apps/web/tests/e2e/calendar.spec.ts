@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
+import { updateWorkout } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
@@ -167,19 +168,15 @@ test('календарь реальных тренировок: DST, ссылк�
   await expect(workouts(page).nth(0)).toBeFocused()
   await workouts(page).nth(1).click()
   await expect(page).toHaveURL(new RegExp(`${second}$`))
-  await button(page, 'Редактировать').click()
   await page.getByRole('button', { name: /Начало тренировки/ }).click()
   await page.getByLabel('Дата', { exact: true }).fill('2026-10-26')
-  const changed = page.waitForResponse(response => response.request().method() === 'PATCH' && response.url().includes('/api/v1/workouts/'))
-  await button(page, 'Сохранить').click()
-  expect((await changed).status()).toBe(200)
+  await updateWorkout(page, () => page.getByLabel('Дата', { exact: true }).press('Enter'))
   await button(page, 'Назад').click()
   await expect(workouts(page)).toHaveCount(1)
   await day(page, 26).click()
   await expect(workouts(page)).toHaveCount(1)
   await expect(workouts(page).first()).toHaveAttribute('href', second)
   await workouts(page).first().click()
-  await button(page, 'Дополнительные действия').click()
   await button(page, 'Удалить тренировку').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
   await expect(page).toHaveURL(/\/workouts$/)

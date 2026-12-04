@@ -1,10 +1,10 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
 import type { ExerciseHistoryEntry, WorkoutSet } from '../../shared/api'
-import { Button, Dialog, Icon, Notice, TextField } from '../../shared/ui'
+import { Button, Dialog, Notice, TextField } from '../../shared/ui'
 import { prepareHistoryCopy } from './copy-history'
 import { historyPeriod } from './history-period'
 import type { DraftExercise, SetInput } from './model'
@@ -28,17 +28,6 @@ function describeSet(set: WorkoutSet) {
   return values.join(' · ')
 }
 
-function compactResult(set: WorkoutSet) {
-  if (set.type === 'strength' && set.weightGrams !== undefined && set.repetitions !== undefined) {
-    return `${number.format(set.weightGrams / 1000)} кг × ${set.repetitions}`
-  }
-  if (set.type === 'cardio' && set.durationSeconds !== undefined) {
-    const duration = `${Math.floor(set.durationSeconds / 60)}:${String(set.durationSeconds % 60).padStart(2, '0')}`
-    return set.distanceMeters === undefined ? duration : `${duration} · ${number.format(set.distanceMeters / 1000)} км`
-  }
-  return describeSet(set)
-}
-
 function HistoryEntry({ entry, timeZone }: {
   entry: ExerciseHistoryEntry
   timeZone: string
@@ -58,7 +47,7 @@ function HistoryEntry({ entry, timeZone }: {
   </div>
 }
 
-type Props = {
+export type ExerciseHistoryProps = {
   api: ExerciseApi
   item: DraftExercise
   before?: string
@@ -67,7 +56,7 @@ type Props = {
   onCopy: (sets: SetInput[]) => void
 }
 
-function HistoryDialog({ api, item, timeZone, excludeWorkoutId, onClose }: Omit<Props, 'before' | 'onCopy'> & { onClose: () => void }) {
+function HistoryDialog({ api, item, timeZone, excludeWorkoutId, onClose }: Omit<ExerciseHistoryProps, 'before' | 'onCopy'> & { onClose: () => void }) {
   const [first, setFirst] = useState('')
   const [last, setLast] = useState('')
   const period = historyPeriod(first, last, timeZone)
@@ -108,22 +97,27 @@ function HistoryDialog({ api, item, timeZone, excludeWorkoutId, onClose }: Omit<
   </Dialog>
 }
 
-export function ExerciseHistoryPanel({ api, item, before, excludeWorkoutId, timeZone, onCopy }: Props) {
-  const [open, setOpen] = useState(false)
-  const [actionsOpen, setActionsOpen] = useState(false)
-  const id = useId()
-  const [replacement, setReplacement] = useState<SetInput[]>()
-  const [feedback, setFeedback] = useState('')
-  const cancel = useRef<HTMLButtonElement>(null)
-  const historyButton = useRef<HTMLButtonElement>(null)
-  const previous = useQuery({
-    queryKey: [...exerciseHistoryQueryKey, 'previous', item.exerciseId, before, excludeWorkoutId],
-    queryFn: ({ signal }) => api.listExerciseHistory(item.exerciseId, { before, excludeWorkoutId, limit: 1 }, signal),
+export function usePreviousExercise(api: ExerciseApi, exerciseId: string, before?: string, excludeWorkoutId?: string) {
+  return useQuery({
+    queryKey: [...exerciseHistoryQueryKey, 'previous', exerciseId, before, excludeWorkoutId],
+    queryFn: ({ signal }) => api.listExerciseHistory(exerciseId, { before, excludeWorkoutId, limit: 1 }, signal),
     enabled: Boolean(before),
     retry: false,
     networkMode: 'always',
   })
-  const entry = previous.data?.items[0]
+}
+
+type PreviousDialogProps = Omit<ExerciseHistoryProps, 'before'> & {
+  entry: ExerciseHistoryEntry
+  onClose: () => void
+}
+
+export function PreviousExerciseDialog({ api, item, timeZone, excludeWorkoutId, onCopy, entry, onClose }: PreviousDialogProps) {
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [replacement, setReplacement] = useState<SetInput[]>()
+  const [feedback, setFeedback] = useState('')
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
 
   function apply(sets: SetInput[]) {
     onCopy(sets)
@@ -137,39 +131,24 @@ export function ExerciseHistoryPanel({ api, item, before, excludeWorkoutId, time
     else apply(result.sets)
   }
 
-  return <section className="exercise-history" aria-label="Прошлое выполнение">
-    <button className="exercise-history__summary" type="button" aria-label="Действия истории"
-      aria-describedby={id} aria-expanded={actionsOpen} aria-controls={`${id}-actions`} onClick={() => setActionsOpen(!actionsOpen)}>
-      <span id={id}>{!before ? 'Укажите дату и время тренировки для поиска прошлого выполнения.'
-        : previous.isError ? 'Не удалось загрузить прошлое выполнение.'
-        : previous.isPending ? 'Загружаем результаты…'
-        : entry ? <>
-          <time dateTime={entry.startedAt}>{new Intl.DateTimeFormat('ru-RU', {
-            day: 'numeric', month: 'short', timeZone,
-          }).format(new Date(entry.startedAt))}</time>
-          {entry.exercises.map(exercise => <span key={exercise.id}> · <span>{exercise.sets.map(compactResult).join(' / ')}</span></span>)}
-        </> : 'До этой тренировки записанных результатов нет.'}</span>
-      <Icon name={actionsOpen ? 'chevron-down' : 'chevron-right'} size="small" />
-    </button>
-    <div id={`${id}-actions`} hidden={!actionsOpen}>
-      {entry && <time dateTime={entry.startedAt}>{new Intl.DateTimeFormat('ru-RU', {
-        dateStyle: 'medium', timeStyle: 'short', timeZone,
-      }).format(new Date(entry.startedAt))}</time>}
-      {previous.isError && <Button tone="text" onClick={() => void previous.refetch()}>Повторить</Button>}
-      {entry?.exercises.map((exercise, index) => <Button key={exercise.id} tone="text" onClick={() => copy(exercise.sets)}>
+  return createPortal(<>
+    <Dialog open layout="wide" title={`Прошлое выполнение: ${item.name}`} onClose={onClose} initialFocusRef={closeRef}
+      actions={<Button ref={closeRef} tone="secondary" onClick={onClose}>Закрыть</Button>}>
+      <HistoryEntry entry={entry} timeZone={timeZone} />
+      {entry.exercises.map((exercise, index) => <Button key={exercise.id} tone="text" onClick={() => copy(exercise.sets)}>
         {entry.exercises.length === 1 ? 'Скопировать подходы' : `Скопировать подходы блока ${index + 1}`}
       </Button>)}
-      <Button ref={historyButton} tone="text" onClick={() => setOpen(true)}>Вся история</Button>
-    </div>
-    {feedback && <p role="status">{feedback}</p>}
-    {open && createPortal(<HistoryDialog api={api} item={item} timeZone={timeZone} excludeWorkoutId={excludeWorkoutId}
-      onClose={() => { setOpen(false); historyButton.current?.focus() }} />, document.body)}
-    {replacement && createPortal(<Dialog open title="Заменить введённые значения?" initialFocusRef={cancel}
+      <Button tone="text" onClick={() => setHistoryOpen(true)}>Вся история</Button>
+      {feedback && <p role="status">{feedback}</p>}
+    </Dialog>
+    {historyOpen && <HistoryDialog api={api} item={item} timeZone={timeZone} excludeWorkoutId={excludeWorkoutId}
+      onClose={() => setHistoryOpen(false)} />}
+    {replacement && <Dialog open title="Заменить введённые значения?" initialFocusRef={cancel}
       onClose={() => setReplacement(undefined)} actions={<>
         <Button ref={cancel} tone="secondary" onClick={() => setReplacement(undefined)}>Отмена</Button>
         <Button onClick={() => { apply(replacement); setReplacement(undefined) }}>Заменить</Button>
       </>}>
       <p>В упражнении «{item.name}» изменятся заполненные поля, значения которых отличаются от предыдущих.</p>
-    </Dialog>, document.body)}
-  </section>
+    </Dialog>}
+  </>, document.body)
 }

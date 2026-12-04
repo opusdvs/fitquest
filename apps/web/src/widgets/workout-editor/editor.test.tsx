@@ -24,7 +24,13 @@ function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exercise
     listWorkouts: vi.fn(async () => ({ items: [] })),
     getWorkout: vi.fn(async () => workout),
     createWorkout: vi.fn(async () => workout),
-    replaceWorkout: vi.fn(async () => workout),
+    replaceWorkout: vi.fn<WorkoutApi['replaceWorkout']>(async (id, body) => ({
+      ...body, id, exercises: body.exercises.map((item, index) => {
+        const original = existing?.exercises.find(previous => previous.id === item.id)
+        const catalog = item.exerciseId === cardio.id ? cardio : exercise
+        return { ...item, name: original?.name ?? catalog.name, type: original?.type ?? catalog.type, id: item.id ?? `created-${index}` }
+      }),
+    })),
     deleteWorkout: vi.fn(async () => undefined),
     ...overrides,
   }
@@ -38,7 +44,7 @@ function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exercise
   const saved = vi.fn()
   const router = createMemoryRouter([
     { path: '/workouts', element: <h1>История</h1> },
-    { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} onSaved={value => { saved(value); void router.navigate('/workouts') }} onCancel={() => void router.navigate('/workouts')} /> },
+    { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} onSaved={value => { saved(value); if (!existing) void router.navigate('/workouts') }} onCancel={() => void router.navigate('/workouts')} /> },
   ], { initialEntries: ['/workouts', '/editor'] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
@@ -54,7 +60,18 @@ function field(label: string, value: string) {
 }
 
 function setButton(index = 1, exerciseName = exercise.name) {
-  return screen.getByRole('button', { name: `Подход №${index}: ${exerciseName}` })
+  return screen.getByRole('button', { name: name => name.startsWith(`Подход №${index}: ${exerciseName} `) })
+}
+
+async function openPreviousDialog(name = exercise.name) {
+  const card = within(screen.getByRole('region', { name }))
+  const trigger = card.getByRole('button', { name: 'Действия упражнения' })
+  fireEvent.click(trigger)
+  const previous = card.getByRole('button', { name: 'Прошлое выполнение' })
+  await waitFor(() => expect(previous.getAttribute('aria-disabled')).toBe('false'))
+  fireEvent.click(previous)
+  const dialog = within(await screen.findByRole('dialog', { name: `Прошлое выполнение: ${name}` }))
+  return { dialog, trigger }
 }
 
 function editRepetitions(value: string) {
@@ -99,8 +116,7 @@ describe('workout editor', () => {
     field('Повторения', '15')
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
     await waitFor(() => expect(document.activeElement).toBe(opener))
-    expect(api.replaceWorkout).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(api.replaceWorkout).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, {
       startedAt: workout.startedAt,
       exercises: [
@@ -108,6 +124,41 @@ describe('workout editor', () => {
         { id: second.id, exerciseId: second.exerciseId, sets: [second.sets[0], { ...second.sets[1], repetitions: 15 }] },
       ],
     }))
+  })
+
+  it('shows the selected exercise history only in its dialog and returns focus to its menu trigger', async () => {
+    const second = { ...workout.exercises[0], id: 'second', exerciseId: 's2', name: 'Тяга' }
+    const previous = { workoutId: 'earlier', startedAt: '2026-10-24T21:15:00Z',
+      exercises: [{ ...second, sets: [{ type: 'strength' as const, repetitions: 7 }] }] }
+    const { api } = setup({ ...workout, exercises: [...workout.exercises, second] }, {}, {
+      listExerciseHistory: vi.fn(async id => ({ items: id === second.exerciseId ? [previous] : [] })),
+    })
+    const first = within(screen.getByRole('region', { name: exercise.name }))
+    const card = within(screen.getByRole('region', { name: second.name }))
+    fireEvent.click(first.getByRole('button', { name: 'Действия упражнения' }))
+    const emptyMenu = within(first.getByRole('group', { name: 'Действия упражнения' }))
+    const unavailableHistory = emptyMenu.getByRole('button', { name: 'Прошлое выполнение' })
+    expect(unavailableHistory.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(unavailableHistory)
+    expect(first.getByRole('group', { name: 'Действия упражнения' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    const { dialog, trigger } = await openPreviousDialog(second.name)
+    expect(card.queryByRole('group', { name: 'Действия упражнения' })).toBeNull()
+    expect(dialog.getByRole('listitem').textContent).toBe('7 повт.')
+    expect(dialog.getByText(/00:15/).getAttribute('datetime')).toBe(previous.startedAt)
+    expect(dialog.getByRole('button', { name: 'Скопировать подходы' })).toBeTruthy()
+    expect(dialog.getByRole('button', { name: 'Вся история' })).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Закрыть' }))
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    for (const exerciseCard of [first, card]) {
+      expect(exerciseCard.queryByRole('button', { name: /Вся история|Действия истории/ })).toBeNull()
+      expect(exerciseCard.queryByRole('region', { name: 'Прошлое выполнение' })).toBeNull()
+      expect(exerciseCard.queryByText('7 повт.')).toBeNull()
+    }
+    expect(api.replaceWorkout).not.toHaveBeenCalled()
   })
 
   it('opens a distance-only cardio set, preserving zero and allowing the last value to be cleared', async () => {
@@ -125,7 +176,6 @@ describe('workout editor', () => {
     field('Дистанция', '')
     fireEvent.click(dialog.getByRole('button', { name: 'Применить' }))
     expect(opener.textContent?.match(/—/g)).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, {
       startedAt: workout.startedAt, exercises: [{ id: 'cycling', exerciseId: cardio.id, sets: [{ type: 'cardio' }] }],
     }))
@@ -176,7 +226,7 @@ describe('workout editor', () => {
       fieldErrors: [{ location: 'body', field: '/exercises/0/sets/0/weightGrams', message }],
     })
     setup(workout, { replaceWorkout: vi.fn().mockRejectedValue(error) })
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    editRepetitions('11')
     const opener = setButton()
     await screen.findByText(message)
     await waitFor(() => expect(document.activeElement).toBe(opener))
@@ -193,11 +243,12 @@ describe('workout editor', () => {
       fieldErrors: [{ location: 'body', field: '/exercises/0/sets/0/weightGrams', message }],
     })
     setup(workout, { replaceWorkout: vi.fn().mockRejectedValue(error) })
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    editRepetitions('11')
     await screen.findByText(message)
     fireEvent.click(screen.getByRole('button', { name: 'Добавить подход' }))
     fireEvent.click(screen.getByRole('button', { name: 'Добавить' }))
-    expect(setButton(1).getAttribute('aria-invalid')).toBe('true')
+    await waitFor(() => expect(setButton(1).getAttribute('aria-invalid')).toBe('true'))
+    await waitFor(() => expect(setButton(1).matches(':disabled')).toBe(false))
     expect(setButton(2).getAttribute('aria-invalid')).not.toBe('true')
 
     fireEvent.click(setButton(1))
@@ -205,7 +256,8 @@ describe('workout editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(setButton(1).textContent).toContain('15 повт.')
-    expect(setButton(1).getAttribute('aria-invalid')).toBe('true')
+    await waitFor(() => expect(setButton(1).getAttribute('aria-invalid')).toBe('true'))
+    await waitFor(() => expect(setButton(1).matches(':disabled')).toBe(false))
     fireEvent.click(setButton(1))
     const dialog = within(screen.getByRole('dialog', { name: 'Подход №1' }))
     expect(dialog.getByText(message)).toBeTruthy()
@@ -254,15 +306,13 @@ describe('workout editor', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Добавить подход' })))
     fireEvent.click(screen.getByRole('button', { name: /Действия упражнения/ }))
     const remove = screen.getByRole('button', { name: 'Удалить упражнение' })
-    remove.focus()
-    fireEvent.click(remove)
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Добавить упражнение' })))
+    expect(remove.matches(':disabled')).toBe(true)
+    expect(screen.getByText('В тренировке должно остаться хотя бы одно упражнение.')).toBeTruthy()
   })
 
   it('preserves exact instant and historical id on unchanged time', async () => {
     const { api, saved } = setup(workout)
     editRepetitions('12')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
     expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, { startedAt: workout.startedAt, exercises: [{ id: 'old', exerciseId: exercise.id, sets: [{ type: 'strength', repetitions: 12, weightGrams: 10000 }] }] })
   })
@@ -271,20 +321,19 @@ describe('workout editor', () => {
     const { api } = setup(workout)
     fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
     field('Дата', '2026-03-29')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    fireEvent.blur(screen.getByLabelText('Время'))
     expect(api.replaceWorkout).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Время').getAttribute('aria-invalid')).toBe('true')
     field('Дата', '2026-10-25')
     expect(screen.getByLabelText('Смещение UTC')).toBeTruthy()
     field('Смещение UTC', '+02:00')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    fireEvent.blur(screen.getByLabelText('Время'))
     await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, expect.objectContaining({ startedAt: '2026-10-25T01:30:00Z' })))
   })
 
   it('preserves draft on unknown result and confirms browser back', async () => {
     const { api, router } = setup(workout, { replaceWorkout: vi.fn(async () => { throw new ApiError(0, undefined) }) })
     editRepetitions('10')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     expect(await screen.findByRole('link', { name: /Проверить тренировку/ })).toBeTruthy()
     expect(api.replaceWorkout).toHaveBeenCalledTimes(1)
     expect(setButton().textContent).toContain('10 повт.')
@@ -300,7 +349,6 @@ describe('workout editor', () => {
   it('treats gateway errors as unknown and focuses the check action notice', async () => {
     const { api } = setup(workout, { replaceWorkout: vi.fn(async () => { throw new ApiError(502, undefined) }) })
     editRepetitions('9')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     const check = await screen.findByRole('link', { name: /Проверить тренировку/ })
     expect(check.getAttribute('target')).toBe('_blank')
     expect(check.getAttribute('href')).toBe('/workouts/w')
@@ -314,7 +362,6 @@ describe('workout editor', () => {
     const response = new Promise<Workout>(resolve => { resolveSave = resolve })
     const { router, saved } = setup(workout, { replaceWorkout: vi.fn(() => response) })
     editRepetitions('9')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     void router.navigate(-1)
     const dialog = await screen.findByRole('dialog', { name: 'Сохранение ещё не завершено' })
     expect((within(dialog).getByRole('button', { name: 'Выйти без сохранения' }) as HTMLButtonElement).disabled).toBe(true)
@@ -324,13 +371,68 @@ describe('workout editor', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('stops queued writes on an unknown result and retries the latest local edit explicitly', async () => {
+    let fail!: (cause: Error) => void
+    const savedWorkout: Workout = { ...workout, exercises: [
+      { ...workout.exercises[0], sets: [{ type: 'strength', repetitions: 11, weightGrams: 10000 }] },
+    ] }
+    const replaceWorkout = vi.fn<WorkoutApi['replaceWorkout']>()
+      .mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+      .mockResolvedValueOnce(savedWorkout)
+    setup(workout, { replaceWorkout })
+    editRepetitions('9')
+    editRepetitions('10')
+    expect(replaceWorkout).toHaveBeenCalledTimes(1)
+    fail(new ApiError(502, undefined))
+    await screen.findByRole('link', { name: /Проверить тренировку/ })
+    expect(setButton().textContent).toContain('10 повт.')
+    editRepetitions('11')
+    expect(replaceWorkout).toHaveBeenCalledTimes(1)
+    const retry = screen.getByRole('button', { name: 'Повторить сохранение' })
+    retry.focus()
+    fireEvent.click(retry)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Тренировка' })))
+    expect(replaceWorkout).toHaveBeenCalledTimes(2)
+    expect(replaceWorkout.mock.calls[1][1].exercises[0].sets).toEqual(savedWorkout.exercises[0].sets)
+    expect(screen.queryByRole('button', { name: 'Повторить сохранение' })).toBeNull()
+  })
+
+  it('accepts a second action during the date PATCH and reuses server IDs for queued edits', async () => {
+    const complete: Array<(saved: Workout) => void> = []
+    const replaceWorkout = vi.fn<WorkoutApi['replaceWorkout']>(() => new Promise(resolve => complete.push(resolve)))
+    const { saved } = setup(workout, { replaceWorkout })
+    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
+    field('Время', '12:00')
+    fireEvent.blur(screen.getByLabelText('Время'), { relatedTarget: screen.getByRole('button', { name: 'Добавить упражнение' }) })
+    await add(cardio.name)
+    expect(replaceWorkout).toHaveBeenCalledTimes(1)
+    const startedAt = replaceWorkout.mock.calls[0][1].startedAt
+    complete[0]({ ...workout, startedAt })
+    await waitFor(() => expect(replaceWorkout).toHaveBeenCalledTimes(2))
+    expect(replaceWorkout.mock.calls[1][1].exercises[1]).toEqual({ exerciseId: cardio.id, sets: [] })
+
+    const card = within(screen.getByRole('region', { name: cardio.name }))
+    fireEvent.click(card.getByRole('button', { name: 'Добавить подход' }))
+    field('Дистанция', '3')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Добавить' }))
+    const added = { exerciseId: cardio.id, id: 'assigned', name: cardio.name, type: cardio.type, sets: [] }
+    complete[1]({ ...workout, startedAt, exercises: [...workout.exercises, added] })
+    await waitFor(() => expect(replaceWorkout).toHaveBeenCalledTimes(3))
+    expect(replaceWorkout.mock.calls[2][1].exercises[1]).toEqual({
+      id: 'assigned', exerciseId: cardio.id, sets: [{ type: 'cardio', distanceMeters: 3000 }],
+    })
+    complete[2]({ ...workout, startedAt, exercises: [...workout.exercises, { ...added, sets: [{ type: 'cardio', distanceMeters: 3000 }] }] })
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(3))
+    expect(card.getByRole('button', { name: /^Подход №1/ }).textContent).toContain('3 км')
+  })
+
   it('preserves precise original instant when re-entering the same wall-clock time', async () => {
     const { api } = setup(workout)
     fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
     field('Дата', '2026-10-24')
     field('Дата', '2026-10-25')
     expect((screen.getByLabelText('Смещение UTC') as HTMLSelectElement).value).toBe('+03:00')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    fireEvent.blur(screen.getByLabelText('Время'))
     await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith(workout.id, expect.objectContaining({ startedAt: workout.startedAt })))
   })
 
@@ -345,38 +447,38 @@ describe('exercise history in the workout editor', () => {
   it('uses exact cutoff and excludes the open workout, confirms before overwriting and preserves missing fields', async () => {
     const listExerciseHistory = vi.fn(async () => ({ items: [prior] }))
     const { api } = setup(workout, {}, { listExerciseHistory })
-    const panel = within(screen.getByRole('region', { name: 'Прошлое выполнение' }))
-    await panel.findByText('0 кг')
-    fireEvent.click(panel.getByRole('button', { name: 'Действия истории' }))
-    const copy = panel.getByRole('button', { name: 'Скопировать подходы' })
+    const { dialog: previous, trigger } = await openPreviousDialog()
+    const copy = previous.getByRole('button', { name: 'Скопировать подходы' })
     expect(listExerciseHistory).toHaveBeenCalledWith(exercise.id, {
       before: workout.startedAt, excludeWorkoutId: workout.id, limit: 1,
     }, expect.any(AbortSignal))
-    expect(panel.getByText('0 кг')).toBeTruthy()
-    expect(panel.getByText(/00:15/)).toBeTruthy()
+    expect(previous.getByRole('listitem').textContent).toBe('0 кг')
+    expect(previous.getByText(/00:15/)).toBeTruthy()
     fireEvent.click(copy)
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Отмена' }))
-    expect(setButton().textContent).toContain('10 кг')
+    const confirmation = () => within(screen.getByRole('dialog', { name: 'Заменить введённые значения?' }))
+    fireEvent.click(confirmation().getByRole('button', { name: 'Отмена' }))
+    expect(api.replaceWorkout).not.toHaveBeenCalled()
     fireEvent.click(copy)
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Заменить' }))
-    expect(setButton().textContent).toContain('0 кг')
-    expect(setButton().textContent).toContain('8 повт.')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    fireEvent.click(confirmation().getByRole('button', { name: 'Заменить' }))
     await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledWith('w', expect.objectContaining({
       exercises: [{ id: 'old', exerciseId: 's', sets: [{ type: 'strength', repetitions: 8, weightGrams: 0 }] }],
     })))
+    expect(screen.getByRole('dialog', { name: `Прошлое выполнение: ${exercise.name}` })).toBeTruthy()
+    fireEvent.click(previous.getByRole('button', { name: 'Закрыть' }))
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(setButton().textContent).toContain('0 кг')
+    expect(setButton().textContent).toContain('8 повт.')
   })
 
-  it('opens the full list even for a first performance, filters in profile time and follows its cursor', async () => {
+  it('opens the full list from the previous performance dialog, filters in profile time and follows its cursor', async () => {
     const listExerciseHistory = vi.fn<ExerciseApi['listExerciseHistory']>(async (_, query) => {
-      if (query.limit === 1) return { items: [] }
+      if (query.limit === 1) return { items: [prior] }
       if (query.cursor) return { items: [prior, { ...prior, workoutId: 'older', startedAt: '2026-10-03T11:00:00Z' }] }
       return { items: [prior], nextCursor: 'page-two' }
     })
     setup(workout, {}, { listExerciseHistory })
-    await screen.findByText('До этой тренировки записанных результатов нет.')
-    fireEvent.click(screen.getByRole('button', { name: 'Действия истории' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Вся история' }))
+    const { dialog: previous } = await openPreviousDialog()
+    fireEvent.click(previous.getByRole('button', { name: 'Вся история' }))
     const dialog = within(screen.getByRole('dialog', { name: 'История упражнения: Жим гантелей' }))
     fireEvent.change(dialog.getByLabelText('С даты'), { target: { value: '2026-10-01' } })
     fireEvent.change(dialog.getByLabelText('По дату'), { target: { value: '2026-10-25' } })

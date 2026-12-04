@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
-import { action, button, newWorkout, saveWorkout, selectExercise, signIn } from './workout-helpers'
+import { action, button, newWorkout, saveNewWorkout, selectExercise, setButton, signIn, updateWorkout } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
@@ -72,7 +72,7 @@ test('смешанная тренировка, полная точность, р
   await expect(picker).not.toBeVisible()
   await expect(button(page, 'Добавить упражнение')).toBeFocused()
 
-  const created = await saveWorkout(page, 'POST')
+  const created = await saveNewWorkout(page)
   expect(created.exercises).toEqual([
     { exerciseId: expect.any(String), sets: [{ type: 'strength', repetitions: 12, weightGrams: 12345 }] },
     { exerciseId: expect.any(String), sets: [{ type: 'cardio', durationSeconds: 510, distanceMeters: 1234 }] },
@@ -81,8 +81,8 @@ test('смешанная тренировка, полная точность, р
   await page.reload()
   await expect(page.getByText('Жим гантелей', { exact: true })).toBeVisible()
   await expect(page.getByText('Бег', { exact: true })).toBeVisible()
-  await expect(page.getByRole('cell', { name: '12,345 кг', exact: true })).toBeVisible()
-  await expect(page.getByRole('cell', { name: '1,234 км', exact: true })).toBeVisible()
+  await expect(setButton(page, 1, 'Жим гантелей')).toContainText('12,345 кг')
+  await expect(setButton(page, 1, 'Бег')).toContainText('1,234 км')
   await page.screenshot({ path: testInfo.outputPath('workout-details-1440.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: testInfo.outputPath('workout-details-390.png') })
@@ -91,22 +91,18 @@ test('смешанная тренировка, полная точность, р
   await expect(page).toHaveURL(/\/workouts$/)
   await page.getByRole('link', { name: /30 ноября/ }).click()
   await expect(page).toHaveURL(detailsUrl)
-  await action(page, 'Редактировать').click()
-  await expect(page).toHaveURL(/\/edit$/)
-  await button(page, 'Подход №1: Жим гантелей').click()
+  await setButton(page, 1, 'Жим гантелей').click()
   await expect(page.getByLabel('Повторения', { exact: true })).toHaveValue('12')
   await page.getByLabel('Повторения', { exact: true }).fill('13')
-  await button(page, 'Применить').click()
-  await button(page, 'Подход №1: Бег').click()
+  await updateWorkout(page, () => button(page, 'Применить').click())
+  await setButton(page, 1, 'Бег').click()
   await page.getByLabel('Дистанция', { exact: true }).fill('0')
-  await button(page, 'Применить').click()
-  const changed = await saveWorkout(page, 'PATCH')
+  const changed = await updateWorkout(page, () => button(page, 'Применить').click())
   expect(changed.startedAt).toBe(created.startedAt)
   expect(changed.exercises[0]).toMatchObject({ id: expect.any(String), sets: [{ type: 'strength', repetitions: 13, weightGrams: 12345 }] })
   expect(changed.exercises[1]).toMatchObject({ id: expect.any(String), sets: [{ type: 'cardio', durationSeconds: 510, distanceMeters: 0 }] })
   await page.reload()
-  await expect(page.getByRole('table', { name: 'Подходы: Жим гантелей' }).getByRole('cell', { name: '13', exact: true })).toBeVisible()
-  await action(page, 'Дополнительные действия').click()
+  await expect(setButton(page, 1, 'Жим гантелей')).toContainText('13 повт.')
   await action(page, 'Удалить тренировку').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -153,9 +149,9 @@ test('пропущенное время, неоднозначное время �
   await guard.getByRole('button', { name: 'Продолжить редактирование' }).click()
   await expect(page).toHaveURL(/\/workouts\/new$/)
   await expect(date).toHaveValue('2026-10-25')
-  await expect(button(page, 'Подход №1: Жим гантелей')).toContainText('12 повт.')
+  await expect(setButton(page, 1, 'Жим гантелей')).toContainText('12 повт.')
   await offset.selectOption('+02:00')
-  const stored = await saveWorkout(page, 'POST')
+  const stored = await saveNewWorkout(page)
   expect(new Date(stored.startedAt).toISOString()).toBe('2026-10-25T01:30:00.000Z')
 })
 
@@ -178,7 +174,7 @@ test('потеря ответа на сохранение не создаёт д
   await button(page, 'Сохранить').click()
   const verify = page.getByRole('link', { name: /проверить историю/i })
   await expect(verify).toBeVisible()
-  await expect(button(page, 'Подход №1: Жим гантелей')).toContainText('12 повт.')
+  await expect(setButton(page, 1, 'Жим гантелей')).toContainText('12 повт.')
   const otherPromise = context.waitForEvent('page')
   await verify.click()
   const other = await otherPromise
@@ -249,16 +245,16 @@ test('личное упражнение из редактора, несколь�
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(dialog).not.toBeVisible()
   await expect(page.getByText(name, { exact: true })).toBeVisible()
-  await expect(button(page, 'Подход №1: Жим гантелей')).toContainText('12 повт.')
+  await expect(setButton(page, 1, 'Жим гантелей')).toContainText('12 повт.')
   await button(page, 'Добавить подход').last().click()
   await page.getByRole('dialog').getByLabel('Минуты', { exact: true }).fill('1')
   await page.getByRole('dialog').getByLabel('Секунды', { exact: true }).fill('0')
   await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByRole('button', { name: 'Добавить подход', exact: true }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
-  await button(page, 'Подход №2: Жим гантелей').click()
+  await setButton(page, 2, 'Жим гантелей').click()
   await page.getByRole('button', { name: 'Удалить подход', exact: true }).click()
-  await expect(button(page, 'Подход №2: Жим гантелей')).toHaveCount(0)
+  await expect(setButton(page, 2, 'Жим гантелей')).toHaveCount(0)
 
   await page.route(workoutsEndpoint, async route => {
     await route.fulfill({
@@ -272,7 +268,7 @@ test('личное упражнение из редактора, несколь�
     })
   }, { times: 1 })
   await button(page, 'Сохранить').click()
-  const invalidSet = button(page, 'Подход №1: Жим гантелей')
+  const invalidSet = setButton(page, 1, 'Жим гантелей')
   await expect(invalidSet).toHaveAttribute('aria-invalid', 'true')
   await expect(invalidSet).toBeFocused()
   await invalidSet.click()
@@ -280,7 +276,7 @@ test('личное упражнение из редактора, несколь�
   await expect(page.getByLabel('Повторения', { exact: true })).toHaveValue('12')
   await page.getByLabel('Вес', { exact: true }).fill('0')
   await button(page, 'Применить').click()
-  const stored = await saveWorkout(page, 'POST')
+  const stored = await saveNewWorkout(page)
   expect(stored.exercises[0].sets).toEqual([{ type: 'strength', repetitions: 12, weightGrams: 0 }])
   expect(stored.exercises[1].sets).toEqual([{ type: 'cardio', durationSeconds: 60 }])
   await expect(page.getByText(name, { exact: true })).toBeVisible()
@@ -290,7 +286,7 @@ test('потерянный ответ DELETE: сохранённая запис�
   await signIn(page)
   await newWorkout(page)
   await fillStrength(page)
-  await saveWorkout(page, 'POST')
+  await saveNewWorkout(page)
   const url = page.url()
   const pattern = '**/api/v1/workouts/*'
   const statuses: number[] = []
@@ -308,7 +304,6 @@ test('потерянный ответ DELETE: сохранённая запис�
     }
     await route.abort()
   })
-  await action(page, 'Дополнительные действия').click()
   await action(page, 'Удалить тренировку').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()
@@ -340,11 +335,11 @@ test('смена сессии в другой вкладке очищает че
   await signIn(page)
   await newWorkout(page)
   await fillStrength(page)
-  await saveWorkout(page, 'POST')
+  await saveNewWorkout(page)
   await action(page, 'Назад').click()
   await newWorkout(page)
   await fillStrength(page)
-  await button(page, 'Подход №1: Жим гантелей').click()
+  await setButton(page, 1, 'Жим гантелей').click()
   await page.getByLabel('Повторения', { exact: true }).fill('999')
   await button(page, 'Применить').click()
   const other = await context.newPage()
@@ -370,11 +365,11 @@ test('сохраняет упражнения без подходов, пуст�
   await addSet.last().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
   await expect(addSet.last()).toBeFocused()
-  await button(page, 'Подход №2: Жим гантелей').click()
+  await setButton(page, 2, 'Жим гантелей').click()
   await page.getByLabel('Повторения', { exact: true }).fill('8')
   await button(page, 'Применить').click()
   await fillCardio(page)
-  const created = await saveWorkout(page, 'POST')
+  const created = await saveNewWorkout(page)
   expect(created.exercises.map((exercise: { sets: unknown[] }) => exercise.sets)).toEqual([
     [], [{ type: 'strength' }, { type: 'strength', repetitions: 8 }],
     [{ type: 'cardio', durationSeconds: 510, distanceMeters: 1234 }],
@@ -382,10 +377,10 @@ test('сохраняет упражнения без подходов, пуст�
 
   const path = new URL(page.url()).pathname
   await page.reload()
-  const cards = page.getByRole('article')
+  const cards = page.locator('[data-exercise-key]')
   await expect(cards.getByRole('heading')).toHaveText([/Приседания/, /Жим гантелей/, /Бег/])
-  await expect(cards.first().getByText('Подходов пока нет')).toBeVisible()
-  await expect(cards.nth(1).getByRole('cell')).toHaveText(['—', '—', '—', '—', '8', '—'])
+  await expect(cards.first().getByRole('button', { name: /^Подход №/ })).toHaveCount(0)
+  await expect(cards.nth(1).locator('[data-set-key]')).toContainText(['——', '—8 повт.'])
   await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '3', '8', '8 мин 30 с'])
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.setViewportSize({ width, height })
@@ -393,20 +388,18 @@ test('сохраняет упражнения без подходов, пуст�
     await page.screenshot({ path: info.outputPath(`partial-workout-${width}.png`) })
   }
 
-  await action(page, 'Редактировать').click()
-  await expect(button(page, 'Подход №1: Жим гантелей')).toContainText('—')
-  await button(page, 'Подход №2: Жим гантелей').click()
+  await expect(setButton(page, 1, 'Жим гантелей')).toContainText('—')
+  await setButton(page, 2, 'Жим гантелей').click()
   const weight = page.getByLabel('Вес', { exact: true })
   await expect(weight).toHaveValue('')
   await weight.fill('0')
-  await button(page, 'Применить').click()
-  await button(page, 'Подход №1: Бег').click()
-  await button(page, 'Удалить подход').click()
-  await saveWorkout(page, 'PATCH')
+  await updateWorkout(page, () => button(page, 'Применить').click())
+  await setButton(page, 1, 'Бег').click()
+  await updateWorkout(page, () => button(page, 'Удалить подход').click())
   await action(page, 'Назад').click()
   await page.locator(`a[href="${path}"]`).click()
   await page.reload()
-  await expect(cards.nth(1).getByRole('cell')).toHaveText(['—', '—', '—', '0 кг', '8', '0 кг'])
-  await expect(cards.last().getByText('Подходов пока нет')).toBeVisible()
+  await expect(cards.nth(1).locator('[data-set-key]')).toContainText(['——', '0 кг8 повт.'])
+  await expect(cards.last().getByRole('button', { name: /^Подход №/ })).toHaveCount(0)
   await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '2', '8', '0 кг'])
 })
