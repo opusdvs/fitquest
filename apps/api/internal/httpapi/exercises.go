@@ -115,7 +115,7 @@ func writeExerciseValidation(w http.ResponseWriter, invalid exercises.InvalidExe
 		fields = append(fields, bodyError("/name", "Введите название от 1 до 120 символов без нулевых символов."))
 	}
 	if invalid.Type {
-		fields = append(fields, bodyError("/type", "Выберите силовой или кардиотип."))
+		fields = append(fields, bodyError("/type", "Выберите тип упражнения: силовое или кардио."))
 	}
 	invalidFields(w, fields)
 }

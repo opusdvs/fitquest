@@ -45,7 +45,7 @@ export function SelectExercise({ api, onSelect, onClose, renderCreate }: {
           </Select>
           {loading && <ContentState state="loading" title="Загружаем упражнения…" />}
           {error && <ContentState state="error" title="Не удалось загрузить каталог" action={<Button tone="secondary" onClick={retry}>Повторить</Button>} />}
-          {!loading && !error && items.length === 0 && <ContentState state="empty" title="Нет доступных категорий" message="Создание упражнения требует доступной категории." />}
+          {!loading && !error && items.length === 0 && <ContentState state="empty" title="Нет доступных категорий" message="Без категории создать упражнение не получится." />}
           {!loading && !error && items.length > 0 && exercises.data?.length === 0 && <ContentState state="empty" title={validCategory ? 'В этой категории нет упражнений' : 'Нет упражнений'} action={validCategory && <Button tone="secondary" onClick={() => setCategory(undefined)}>Сбросить фильтр</Button>} />}
           <ul className="workout-picker__list" aria-label="Доступные упражнения">
             {exercises.data?.map(item => <li key={item.id}><ListRow variant="button" title={item.name} metadata={[items.find(category => category.id === item.categoryId)?.name, exerciseTypeLabels[item.type], exerciseScopeLabels[item.scope]].filter(Boolean).join(' · ')} onClick={() => onSelect(item)} /></li>)}

@@ -46,7 +46,7 @@ export function validateExercises(items: DraftExercise[], errors: Errors): Repla
         const seconds = integerValue(set.seconds || '0', 0, 59)
         const durationSeconds = (minutes ?? 0) * 60 + (seconds ?? 0)
         const distanceMeters = set.distance.trim() === '' ? undefined : milliUnits(set.distance, 1000000)
-        if (minutes === undefined || seconds === undefined || durationSeconds < 1 || durationSeconds > 604800) errors[`${base}/durationSeconds`] = 'Введите от 1 до 604 800 секунд (секунды от 0 до 59).'
+        if (minutes === undefined || seconds === undefined || durationSeconds < 1 || durationSeconds > 604800) errors[`${base}/durationSeconds`] = 'Укажите от 1 секунды до 7 дней. В поле секунд введите число от 0 до 59.'
         if (set.distance.trim() !== '' && distanceMeters === undefined) errors[`${base}/distanceMeters`] = 'Введите от 0 до 1 000 км, до трёх знаков после запятой.'
         if (!errors[`${base}/durationSeconds`] && !errors[`${base}/distanceMeters`]) sets.push({ type: 'cardio', durationSeconds, ...(distanceMeters === undefined ? {} : { distanceMeters }) })
       }

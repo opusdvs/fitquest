@@ -146,7 +146,7 @@ export function WorkoutHistoryPage({ api, timeZone }: Props) {
         })}
       </ul>}
       {query.isFetchNextPageError
-        ? <ContentState state="refresh-error" title="Не удалось загрузить ещё тренировки" message="Показанные записи остаются доступны."
+        ? <ContentState state="refresh-error" title="Не удалось загрузить другие тренировки" message="Показанные записи остаются доступны."
             action={<Button tone="text" loadingLabel={query.isFetchingNextPage ? 'Загружаем…' : undefined}
               onClick={() => void query.fetchNextPage()}>Повторить</Button>} />
         : query.hasNextPage && <Button className="workout-load-action" tone="secondary" disabled={query.isFetching && !query.isFetchingNextPage}

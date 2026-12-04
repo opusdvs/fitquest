@@ -1,6 +1,6 @@
 # FitQuest
 
-FitQuest — адаптивный веб-дневник тренировок. Первый выпуск MVP v0.1.0 опубликован; действующий HTTPS-стенд используется только для разработки и тестирования.
+FitQuest — адаптивный веб-дневник тренировок. Первый выпуск MVP v0.1.0 опубликован; для разработки и тестирования используется отдельный HTTPS-стенд.
 
 ## Локальный запуск со Swagger
 
@@ -85,7 +85,7 @@ docker compose --env-file deploy/compose/.env -f deploy/compose/compose.yaml dow
 
 ## Развёртывание на Development-сервере
 
-`develop.buildbyte.ru` — текущий Development-стенд. Production будет отдельным сервером с независимыми данными и секретами и готовыми Docker-образами из GHCR. Production использует отдельную конфигурацию с готовыми образами по digest; фактическая выкладка ещё не выполнена. См. [системные требования и схему окружений](docs/operations/server-requirements.md).
+`develop.buildbyte.ru` — текущий Development-стенд. Production развёрнут на отдельном сервере с независимыми данными и секретами с использованием готовых Docker-образов из GHCR по digest. Production-приёмка продолжается. См. [системные требования и схему окружений](docs/operations/server-requirements.md) и [результаты выкладки](docs/operations/production-deployment.md#результаты-первой-выкладки-812).
 
 Конфигурация `deploy/server/compose.yaml` запускает весь стек FitQuest в Docker: PostgreSQL, миграции Goose, Go API и Caddy со сборкой frontend. Приложение и API доступны по одному HTTPS-origin.
 
@@ -154,8 +154,19 @@ docker compose --env-file deploy/server/.env -f deploy/server/compose.yaml down
 
 ## Production
 
-Отдельный стек `deploy/production/compose.yaml` использует четыре готовых образа по digest без сборки. См. [ручную выкладку и откат](docs/operations/production-deployment.md). Production-сервер ещё не подготовлен.
+Отдельный стек `deploy/production/compose.yaml` использует четыре готовых образа по digest без сборки. См. [ручную выкладку и откат](docs/operations/production-deployment.md). Production-приёмка продолжается.
 
 ## Проверки
 
-`make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку воспроизводимости генерации sqlc и API. `make test-contract` проверяет примеры OpenAPI, воспроизводимость генерации и HTTP-контракт всех 15 операций (успешные ответы и документированные ошибки) на изолированной PostgreSQL, которую запускает Docker Compose. `make test-e2e-accounts` запускает браузерные сценарии аккаунтов, `make test-e2e-exercises` — каталога, `make test-e2e-workouts` — тренировок и истории, `make test-e2e-calendar` — календаря, `make test-e2e-journey` — полного сценария MVP на двух размерах экрана, `make test-e2e-coordination` — миграции маркера сессии и ошибок хранилища. `make test-e2e` последовательно запускает все наборы на отдельных изолированных стеках (см. [требования и команды](docs/development/testing.md)). После изменения OpenAPI выполните `pnpm generate:api`. Подробности описаны в [инструкции по генерации API](docs/development/api-generation.md).
+`make check` запускает lint, проверку типов, тесты, сборку, валидацию OpenAPI и проверку воспроизводимости генерации sqlc и API. `make test-contract` проверяет примеры OpenAPI, воспроизводимость генерации и HTTP-контракт всех 15 операций, включая успешные ответы и документированные ошибки. Для проверки контракта Docker Compose запускает изолированную PostgreSQL.
+
+Браузерные проверки можно запустить по отдельности:
+
+- `make test-e2e-accounts`: сценарии аккаунтов;
+- `make test-e2e-exercises`: каталог;
+- `make test-e2e-workouts`: тренировки и история;
+- `make test-e2e-calendar`: календарь;
+- `make test-e2e-journey`: полный сценарий MVP на двух размерах экрана;
+- `make test-e2e-coordination`: миграция маркера сессии и ошибки хранилища.
+
+`make test-e2e` последовательно запускает все наборы на отдельных изолированных стеках. См. [требования и команды проверок](docs/development/testing.md). После изменения OpenAPI выполните `pnpm generate:api`; подробности приведены в [инструкции по генерации API](docs/development/api-generation.md).
