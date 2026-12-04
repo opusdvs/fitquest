@@ -175,7 +175,10 @@ FitQuest — будущий адаптивный веб-дневник трен�
 | UX/UI и аудит | `ui-ux-pro-max` |
 | Естественность пользовательских текстов | `humanizer:humanizer` |
 | Тексты интерфейса и онбординг | `ux-writing` |
-| Технические тексты и документация | `technical-writing` |
+| Технические тексты и документация | `technical-writing`, `technical-document-authoring` |
+| Совместная подготовка существенного документа | `doc-coauthoring` по необходимости |
+| Архитектурные решения и ADR | `architecture-decision-records` |
+| OpenAPI-контракты и API-документация | `openapi-spec-generation` |
 | Токены, темы, компоненты | `design-system`; `brand`, `ui-styling` по необходимости |
 | Анализ разрешённых внешних референсов | `extract-design-system` |
 | Figma | `figma-use`, `figma-create-new-file`, `figma-generate-design`, `figma-generate-library`, профильные Skills реализации и Code Connect |

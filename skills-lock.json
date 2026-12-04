@@ -1,5 +1,12 @@
 {
   "skills": {
+    "architecture-decision-records": {
+      "commit": "e66c24f24d475dff3d34cc3042038b4003ced44e",
+      "computedHash": "91ce0d21af91eb510f2deabda57e95bb84584593a2e1ea8a873122d2a582357f",
+      "skillPath": "plugins/documentation-generation/skills/architecture-decision-records/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
     "code-review": {
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
       "computedHash": "ce86b40a3d1648a0018b712f0c70704e6c2316b2a9b9e915ab116916a31273dc",
@@ -12,6 +19,13 @@
       "computedHash": "41abb7818299cebc9268427cde906e0b382a1710ded84719c1adbf1b21e04a74",
       "skillPath": ".claude/skills/design-system/SKILL.md",
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "doc-coauthoring": {
+      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6",
+      "computedHash": "d32facc16a25b47a21a90e79c1e6c072d342a9e41b595b58b86f869ff33ccc26",
+      "skillPath": "skills/doc-coauthoring/SKILL.md",
+      "source": "anthropics/skills",
       "sourceType": "github"
     },
     "extract-design-system": {
@@ -35,6 +49,13 @@
       "source": "blader/humanizer",
       "sourceType": "github"
     },
+    "openapi-spec-generation": {
+      "commit": "e66c24f24d475dff3d34cc3042038b4003ced44e",
+      "computedHash": "7d034b06630d89c13d4ac440529eb1832ac8643beddb62ba68fc05324e0a21f1",
+      "skillPath": "plugins/documentation-generation/skills/openapi-spec-generation/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
     "playwright": {
       "commit": "49f948faa9258a0c61caceaf225e179651397431",
       "computedHash": "d4ba899ecfb8c4b72c52bf11527e308ae07427483380feae0d518ea7d09bb844",
@@ -47,6 +68,13 @@
       "computedHash": "a45c76fddc77f2153cce237542fe29da65eb5b9348ec871c59306f34196e7838",
       "skillPath": "skills/.curated/playwright-interactive/SKILL.md",
       "source": "openai/skills",
+      "sourceType": "github"
+    },
+    "technical-document-authoring": {
+      "commit": "65cf91086096b63707b2ea88699d80f8fee8aa51",
+      "computedHash": "7a085fa66ecb88b4587f4c4519759444a4b321aeb5b12c00970802321c6f2bac",
+      "skillPath": "skills/technical-document-authoring/SKILL.md",
+      "source": "axross/skills",
       "sourceType": "github"
     },
     "technical-writing": {
