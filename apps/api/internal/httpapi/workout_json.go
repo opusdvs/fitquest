@@ -86,7 +86,11 @@ func decodeWorkoutExercise(raw json.RawMessage, index int, replace bool) (workou
 		return result, workouts.Invalid{Field: fmt.Sprintf("/exercises/%d/exerciseId", index), Message: "Выберите упражнение."}
 	}
 	var sets []json.RawMessage
-	if raw, present := fields["sets"]; present && json.Unmarshal(raw, &sets) != nil {
+	rawSets, present := fields["sets"]
+	if !present {
+		return result, workouts.Invalid{Field: fmt.Sprintf("/exercises/%d/sets", index), Message: "Передайте список подходов."}
+	}
+	if json.Unmarshal(rawSets, &sets) != nil {
 		return result, errInvalidObject
 	}
 	for _, raw := range sets {

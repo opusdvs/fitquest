@@ -29,15 +29,9 @@ function volume(set: StrengthSet) {
   return set.weightGrams * set.repetitions
 }
 
-// A total needs a recorded value for each applicable set.
 function total(values: (number | undefined)[]) {
-  if (!values.length) return undefined
-  let sum = 0
-  for (const value of values) {
-    if (value == null) return undefined
-    sum += value
-  }
-  return sum
+  const recorded = values.filter(value => value !== undefined)
+  return recorded.length ? recorded.reduce((sum, value) => sum + value, 0) : undefined
 }
 
 function statistics(sets: WorkoutSet[]) {

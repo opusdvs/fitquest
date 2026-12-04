@@ -233,7 +233,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
             </div>
           </section>
           <h2>Упражнения</h2>
-          {items.length === 0 && <ContentState state="empty" title="Добавьте первое упражнение" message="Выберите упражнение и запишите хотя бы один подход." />}
+          {items.length === 0 && <ContentState state="empty" title="Добавьте первое упражнение" message="Подходы можно добавить сейчас или позже." />}
           {(errors.exercises || errors['/exercises']) && <Notice tone="error" role="alert" tabIndex={-1}>{errors.exercises || errors['/exercises']}</Notice>}
           {items.map((item, ei) => {
             const path = `/exercises/${ei}`
@@ -260,8 +260,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
                       <fieldset className="workout-editor__set" key={set.key} data-type={item.type} data-set-key={set.key}>
                         <legend>Подход {si + 1}<span className="workout-editor__sr-context">: {item.name}</span></legend>
                         {item.type === 'strength' ? <>
-                          <NumberField label="Повторения" value={set.repetitions} required error={errors[`${base}/repetitions`]} onChange={event => change('repetitions', event.target.value, 'repetitions')} />
-                          <NumberField label="Вес" kind="decimal" unit="кг" value={set.weight} required error={errors[`${base}/weightGrams`]} onChange={event => change('weight', event.target.value, 'weightGrams')} />
+                          <NumberField label="Повторения" value={set.repetitions} error={errors[`${base}/repetitions`]} onChange={event => change('repetitions', event.target.value, 'repetitions')} />
+                          <NumberField label="Вес" kind="decimal" unit="кг" value={set.weight} error={errors[`${base}/weightGrams`]} onChange={event => change('weight', event.target.value, 'weightGrams')} />
                         </> : <>
                           <NumberField label="Минуты" value={set.minutes} error={errors[`${base}/durationSeconds`]} onChange={event => change('minutes', event.target.value, 'durationSeconds')} />
                           <NumberField label="Секунды" value={set.seconds} error={errors[`${base}/durationSeconds`]} onChange={event => change('seconds', event.target.value, 'durationSeconds')} />

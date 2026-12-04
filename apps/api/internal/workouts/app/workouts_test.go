@@ -21,7 +21,7 @@ func TestWorkoutValidation(t *testing.T) {
 		wantField string
 	}{
 		{name: "no exercises", wantField: "/exercises"},
-		{name: "no sets", input: Input{Exercises: []ExerciseInput{{}}}, wantField: "/exercises/0/sets"},
+		{name: "no sets", input: Input{Exercises: []ExerciseInput{{}}}},
 		{name: "duplicate exercise IDs", input: Input{Exercises: []ExerciseInput{exercise, exercise}}, replacing: true, wantField: "/exercises/1/id"},
 		{name: "create with exercise entry ID", input: Input{Exercises: []ExerciseInput{exercise}}, wantField: "/exercises/0/id"},
 		{name: "canonical time would use five digit year", input: Input{StartedAt: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}, wantField: "/startedAt"},

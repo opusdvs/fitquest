@@ -658,7 +658,7 @@ components:
     StrengthSet:
       type: object
       additionalProperties: false
-      required: [type, repetitions, weightGrams]
+      required: [type]
       properties:
         type:
           type: string
@@ -675,7 +675,7 @@ components:
     CardioSet:
       type: object
       additionalProperties: false
-      required: [type, durationSeconds]
+      required: [type]
       properties:
         type:
           type: string
@@ -700,8 +700,11 @@ components:
           cardio: '#/components/schemas/CardioSet'
     WorkoutSetList:
       type: array
-      minItems: 1
-      description: Подходы в порядке выполнения. Тип каждого подхода совпадает с типом упражнения.
+      description: Пустой массив сохраняет упражнение без подходов. Каждый элемент сохраняет отдельный подход в порядке ввода. Тип совпадает с типом упражнения. Пропущенные показатели опускаются, явный null недопустим.
+      examples:
+        - []
+        - [{type: strength}, {type: strength, repetitions: 8}, {type: strength, repetitions: 8, weightGrams: 0}]
+        - [{type: cardio}, {type: cardio, distanceMeters: 0}]
       items:
         $ref: '#/components/schemas/WorkoutSet'
     NewWorkoutExercise:

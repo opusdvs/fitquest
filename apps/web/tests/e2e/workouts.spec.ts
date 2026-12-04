@@ -40,12 +40,14 @@ async function selectExercise(page: Page, name: string) {
 
 async function fillStrength(page: Page) {
   await selectExercise(page, 'Жим гантелей')
+  await button(page, 'Добавить подход').last().click()
   await page.getByLabel(/Повторения/).first().fill('12')
   await page.getByLabel(/Вес/).first().fill('12,345')
 }
 
 async function fillCardio(page: Page) {
   await selectExercise(page, 'Бег')
+  await button(page, 'Добавить подход').last().click()
   await page.getByLabel(/Минуты/).first().fill('8')
   await page.getByLabel(/Секунды/).first().fill('30')
   await page.getByLabel(/Дистанция/).first().fill('1,234')
@@ -286,6 +288,7 @@ test('личное упражнение из редактора, несколь�
   await expect(dialog).not.toBeVisible()
   await expect(page.getByText(name, { exact: true })).toBeVisible()
   await expect(page.getByLabel(/Повторения/).first()).toHaveValue('12')
+  await button(page, 'Добавить подход').last().click()
   await page.getByLabel(/Минуты/).first().fill('1')
   await page.getByLabel(/Секунды/).first().fill('0')
   await page.getByRole('button', { name: 'Добавить подход', exact: true }).first().click()
@@ -384,4 +387,51 @@ test('смена сессии в другой вкладке очищает че
   await newWorkout(page)
   await expect(page.getByLabel(/Повторения/)).toHaveCount(0)
   await expect(page.getByText('Добавьте первое упражнение', { exact: true })).toBeVisible()
+})
+
+test('сохраняет упражнения без подходов, пустые строки и частичные результаты', async ({ page }, info) => {
+  await signIn(page)
+  await newWorkout(page)
+  await selectExercise(page, 'Приседания')
+  await selectExercise(page, 'Жим гантелей')
+  const addSet = button(page, 'Добавить подход')
+  await addSet.last().click()
+  await addSet.last().click()
+  await expect(page.getByLabel(/Повторения/).nth(1)).toBeFocused()
+  await page.getByLabel(/Повторения/).nth(1).fill('8')
+  await fillCardio(page)
+  const created = await saveWorkout(page, 'POST')
+  expect(created.exercises.map((exercise: { sets: unknown[] }) => exercise.sets)).toEqual([
+    [], [{ type: 'strength' }, { type: 'strength', repetitions: 8 }],
+    [{ type: 'cardio', durationSeconds: 510, distanceMeters: 1234 }],
+  ])
+
+  const path = new URL(page.url()).pathname
+  await page.reload()
+  const cards = page.getByRole('article')
+  await expect(cards.getByRole('heading')).toHaveText([/Приседания/, /Жим гантелей/, /Бег/])
+  await expect(cards.first().getByText('Подходов пока нет')).toBeVisible()
+  await expect(cards.nth(1).getByRole('cell')).toHaveText(['—', '—', '—', '—', '8', '—'])
+  await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '3', '8', '8 мин 30 с'])
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await page.screenshot({ path: info.outputPath(`partial-workout-${width}.png`) })
+  }
+
+  await action(page, 'Редактировать').click()
+  await page.getByRole('button', { name: /Жим гантелей/, expanded: false }).click()
+  const weights = page.getByLabel(/Вес/)
+  await expect(weights.first()).toHaveValue('')
+  await expect(weights.nth(1)).toHaveValue('')
+  await weights.nth(1).fill('0')
+  await page.getByRole('button', { name: /Бег/, expanded: false }).click()
+  await page.locator('[data-exercise-key]').last().getByRole('button', { name: 'Удалить подход 1' }).click()
+  await saveWorkout(page, 'PATCH')
+  await action(page, 'Назад').click()
+  await page.locator(`a[href="${path}"]`).click()
+  await page.reload()
+  await expect(cards.nth(1).getByRole('cell')).toHaveText(['—', '—', '—', '0 кг', '8', '0 кг'])
+  await expect(cards.last().getByText('Подходов пока нет')).toBeVisible()
+  await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '2', '8', '0 кг'])
 })

@@ -179,7 +179,7 @@ type CalendarMonth struct {
 type CardioSet struct {
 	// DistanceMeters Дистанция в метрах. Отсутствие поля означает, что дистанция не указана.
 	DistanceMeters  *int          `json:"distanceMeters,omitempty"`
-	DurationSeconds int           `json:"durationSeconds"`
+	DurationSeconds *int          `json:"durationSeconds,omitempty"`
 	Type            CardioSetType `json:"type"`
 }
 
@@ -277,7 +277,9 @@ type LoginInput struct {
 type NewWorkoutExercise struct {
 	ExerciseId Identifier `json:"exerciseId"`
 
-	// Sets Подходы в порядке выполнения. Тип каждого подхода совпадает с типом упражнения.
+	// Sets Пустой массив сохраняет упражнение без подходов. Каждый элемент сохраняет отдельный подход в порядке ввода. Тип совпадает с типом упражнения. Пропущенные показатели опускаются, явный null недопустим.
+	//
+	// Examples: [], [{"type":"strength"},{"repetitions":8,"type":"strength"},{"repetitions":8,"type":"strength","weightGrams":0}], [{"type":"cardio"},{"distanceMeters":0,"type":"cardio"}]
 	Sets WorkoutSetList `json:"sets"`
 }
 
@@ -310,7 +312,9 @@ type ReplaceWorkoutExercise struct {
 	// Id Идентификатор упражнения в этой тренировке. При отсутствии добавляется новая запись.
 	Id *Identifier `json:"id,omitempty"`
 
-	// Sets Подходы в порядке выполнения. Тип каждого подхода совпадает с типом упражнения.
+	// Sets Пустой массив сохраняет упражнение без подходов. Каждый элемент сохраняет отдельный подход в порядке ввода. Тип совпадает с типом упражнения. Пропущенные показатели опускаются, явный null недопустим.
+	//
+	// Examples: [], [{"type":"strength"},{"repetitions":8,"type":"strength"},{"repetitions":8,"type":"strength","weightGrams":0}], [{"type":"cardio"},{"distanceMeters":0,"type":"cardio"}]
 	Sets WorkoutSetList `json:"sets"`
 }
 
@@ -328,11 +332,11 @@ type RequestId = string
 
 // StrengthSet defines model for StrengthSet.
 type StrengthSet struct {
-	Repetitions int             `json:"repetitions"`
+	Repetitions *int            `json:"repetitions,omitempty"`
 	Type        StrengthSetType `json:"type"`
 
 	// WeightGrams Вес в граммах. Ноль означает подход без отягощения.
-	WeightGrams int `json:"weightGrams"`
+	WeightGrams *int `json:"weightGrams,omitempty"`
 }
 
 // StrengthSetType defines model for StrengthSet.Type.
@@ -368,7 +372,9 @@ type WorkoutExercise struct {
 	// Name Название упражнения, сохранённое в истории.
 	Name ExerciseName `json:"name"`
 
-	// Sets Подходы в порядке выполнения. Тип каждого подхода совпадает с типом упражнения.
+	// Sets Пустой массив сохраняет упражнение без подходов. Каждый элемент сохраняет отдельный подход в порядке ввода. Тип совпадает с типом упражнения. Пропущенные показатели опускаются, явный null недопустим.
+	//
+	// Examples: [], [{"type":"strength"},{"repetitions":8,"type":"strength"},{"repetitions":8,"type":"strength","weightGrams":0}], [{"type":"cardio"},{"distanceMeters":0,"type":"cardio"}]
 	Sets WorkoutSetList `json:"sets"`
 
 	// Type Тип упражнения, сохранённый в истории.
@@ -391,7 +397,9 @@ type WorkoutSet struct {
 	union json.RawMessage
 }
 
-// WorkoutSetList Подходы в порядке выполнения. Тип каждого подхода совпадает с типом упражнения.
+// WorkoutSetList Пустой массив сохраняет упражнение без подходов. Каждый элемент сохраняет отдельный подход в порядке ввода. Тип совпадает с типом упражнения. Пропущенные показатели опускаются, явный null недопустим.
+//
+// Examples: [], [{"type":"strength"},{"repetitions":8,"type":"strength"},{"repetitions":8,"type":"strength","weightGrams":0}], [{"type":"cardio"},{"distanceMeters":0,"type":"cardio"}]
 type WorkoutSetList = []WorkoutSet
 
 // WorkoutSummary defines model for WorkoutSummary.

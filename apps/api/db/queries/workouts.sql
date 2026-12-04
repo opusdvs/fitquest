@@ -20,10 +20,10 @@ ORDER BY started_at ASC, id ASC;
 
 -- name: GetWorkout :many
 SELECT w.id, w.started_at, e.id AS workout_exercise_id, e.exercise_id, e.name, e.type,
-       s.repetitions, s.weight_grams, s.duration_seconds, s.distance_meters
+       s.id AS set_id, s.repetitions, s.weight_grams, s.duration_seconds, s.distance_meters
 FROM workouts w
 JOIN workout_exercises e ON e.workout_id = w.id
-JOIN workout_sets s ON s.workout_exercise_id = e.id
+LEFT JOIN workout_sets s ON s.workout_exercise_id = e.id
 WHERE w.id = sqlc.arg(id) AND w.owner_id = sqlc.arg(owner_id)
 ORDER BY e.position, s.position;
 

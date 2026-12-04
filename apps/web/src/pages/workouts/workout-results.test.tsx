@@ -30,12 +30,11 @@ it('preserves empty exercises without inventing training volume', () => {
   expect(summary.queryByText('Повторения')).toBeNull()
 })
 
-it('distinguishes missing weight from zero and leaves the incomplete total unknown', () => {
-  // Read-side fixture for partial data beyond the current write contract.
-  const partial = { type: 'strength', repetitions: 4 } as WorkoutSet
+it('distinguishes missing weight from zero and totals only recorded values', () => {
+  const partial: WorkoutSet = { type: 'strength', repetitions: 4 }
   const summary = show([partial, { type: 'strength', repetitions: 5, weightGrams: 0 }])
   expect(summary.getByText('9')).toBeTruthy()
-  expect(summary.queryByText('Объём')).toBeNull()
+  expect(summary.getByText('0 кг')).toBeTruthy()
   const table = within(screen.getByRole('table'))
   expect(table.getAllByRole('cell', { name: '—' })).toHaveLength(2)
   expect(table.getAllByRole('cell', { name: '0 кг' })).toHaveLength(2)

@@ -222,6 +222,9 @@ func get(ctx context.Context, queries *db.Queries, owner, id uuid.UUID) (workout
 			})
 			last++
 		}
+		if !row.SetID.Valid {
+			continue
+		}
 		exercise := &workout.Exercises[last]
 		exercise.Sets = append(exercise.Sets, workouts.Set{
 			Type: row.Type, Repetitions: number(row.Repetitions), WeightGrams: number(row.WeightGrams),

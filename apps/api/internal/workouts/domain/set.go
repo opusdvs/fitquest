@@ -17,9 +17,9 @@ func (s Set) InvalidField() string {
 	switch s.Type {
 	case Strength:
 		switch {
-		case !inRange(s.Repetitions, 1, 10000):
+		case !optionalInRange(s.Repetitions, 1, 10000):
 			return "repetitions"
-		case !inRange(s.WeightGrams, 0, 2000000):
+		case !optionalInRange(s.WeightGrams, 0, 2000000):
 			return "weightGrams"
 		case s.DurationSeconds != nil:
 			return "durationSeconds"
@@ -28,9 +28,9 @@ func (s Set) InvalidField() string {
 		}
 	case Cardio:
 		switch {
-		case !inRange(s.DurationSeconds, 1, 604800):
+		case !optionalInRange(s.DurationSeconds, 1, 604800):
 			return "durationSeconds"
-		case s.DistanceMeters != nil && !inRange(s.DistanceMeters, 0, 1000000):
+		case !optionalInRange(s.DistanceMeters, 0, 1000000):
 			return "distanceMeters"
 		case s.Repetitions != nil:
 			return "repetitions"
@@ -43,6 +43,6 @@ func (s Set) InvalidField() string {
 	return ""
 }
 
-func inRange(value *int, min, max int) bool {
-	return value != nil && *value >= min && *value <= max
+func optionalInRange(value *int, min, max int) bool {
+	return value == nil || (*value >= min && *value <= max)
 }

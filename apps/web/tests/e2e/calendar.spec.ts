@@ -69,6 +69,7 @@ async function createWorkout(page: Page, exercise: string, date: string, time: s
   await page.getByLabel('Время', { exact: true }).fill(time)
   await button(page, 'Добавить упражнение').click()
   await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
+  await button(page, 'Добавить подход').click()
   await page.getByLabel(/Повторения/).first().fill('8')
   await page.getByLabel(/Вес/).first().fill('15')
   if (offset) {
