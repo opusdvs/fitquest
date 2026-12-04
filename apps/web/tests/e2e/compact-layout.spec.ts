@@ -10,7 +10,7 @@ const names = [
   'Сгибание рук с гантелями молотковым хватом',
 ]
 
-test('короткие экраны и пять свёрнутых упражнений в мобильном редакторе', async ({ page, baseURL }, info) => {
+test('короткие экраны и пять свёрнутых упражнений при просмотре и редактировании', async ({ page, baseURL }, info) => {
   const origin = new URL(baseURL!).origin
   const credentials = { email: `compact-${randomUUID()}@example.test`, password: 'FitQuest layout test password' }
   const options = { headers: { origin }, data: credentials }
@@ -34,7 +34,7 @@ test('короткие экраны и пять свёрнутых упражн�
 
   const catalog = await page.request.get('/api/v1/exercise-categories', { headers })
   expect(catalog.status()).toBe(200)
-  const [{ id: categoryId }] = await catalog.json()
+  const [{ id: categoryId, name: categoryName }] = await catalog.json()
   const exercises = []
   for (const name of names) {
     const exercise = await page.request.post('/api/v1/exercises', { headers, data: { categoryId, name, type: 'strength' } })
@@ -44,7 +44,46 @@ test('короткие экраны и пять свёрнутых упражн�
   const saved = await page.request.post('/api/v1/workouts', { headers, data: { startedAt: '2026-12-04T10:00:00Z', exercises } })
   expect(saved.status()).toBe(201)
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`/workouts/${(await saved.json()).id}/edit`)
+  await page.goto(`/workouts/${(await saved.json()).id}`)
+  const metrics = page.getByLabel('Сводка тренировки')
+  await expect(metrics).toBeInViewport({ ratio: 1 })
+  await expect(metrics.locator('dd')).toHaveText(['5', '5', '40', '800 кг'])
+  await expect(metrics.getByText(/(?:длительность|время)/i)).toHaveCount(0)
+  const cards = page.locator('details').filter({ has: page.getByRole('table') })
+  await expect(cards).toHaveCount(names.length)
+  await expect(cards.first().locator('summary')).toContainText(names[0])
+  await expect(cards.first().locator('summary')).toContainText(categoryName)
+  const lastTable = page.getByRole('table', { name: `Подходы: ${names.at(-1)}` })
+  await expect(lastTable.getByRole('cell')).toHaveText(['20 кг', '8', '160 кг'])
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [[320, 844], ...sizes]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (width === 1440) {
+      expect((await metrics.boundingBox())!.width).toBeLessThan(width * 0.9)
+    }
+    await page.screenshot({ path: info.outputPath(`compact-details-${width}.png`) })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  const card = page.locator('details').filter({ hasText: names.at(-1)! })
+  const lightColor = await card.evaluate(el => getComputedStyle(el).backgroundColor)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect.poll(() => card.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(lightColor)
+  await page.screenshot({ path: info.outputPath('compact-details-390-dark.png') })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await page.setViewportSize({ width: 320, height: 844 })
+  await lastTable.scrollIntoViewIfNeeded()
+  await expect(lastTable.getByRole('cell', { name: '160 кг', exact: true })).toBeInViewport()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await card.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(lastTable).toBeHidden()
+  await page.keyboard.press('Enter')
+  await expect(lastTable).toBeVisible()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Редактировать' }).click()
   const rows = page.locator('[data-exercise-key]')
   await expect(rows).toHaveCount(names.length)
   await page.evaluate(() => document.fonts.ready)

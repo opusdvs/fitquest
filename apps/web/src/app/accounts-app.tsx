@@ -247,7 +247,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
               <Route path="/calendar" element={<CalendarPage api={runtime.calendar} timeZone={profile.timeZone} />} />
               <Route path="/workouts" element={<WorkoutHistoryPage api={runtime.workouts} timeZone={profile.timeZone} />} />
               <Route path="/workouts/new" element={<NewWorkoutPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
-              <Route path="/workouts/:workoutId" element={<WorkoutDetailsPage api={runtime.workouts} timeZone={profile.timeZone} />} />
+              <Route path="/workouts/:workoutId" element={<WorkoutDetailsPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
               <Route path="/workouts/:workoutId/edit" element={<EditWorkoutPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
               <Route path="*" element={<><h1>Страница не найдена</h1><Link to="/workouts">В историю</Link></>} />
             </Routes>

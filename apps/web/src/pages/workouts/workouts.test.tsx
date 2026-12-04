@@ -51,7 +51,7 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}) {
   }
   const router = createMemoryRouter([
     { path: '/workouts', element: <WorkoutHistoryPage api={api} timeZone="Europe/Moscow" /> },
-    { path: '/workouts/:workoutId', element: <WorkoutDetailsPage api={api} timeZone="Europe/Moscow" /> },
+    { path: '/workouts/:workoutId', element: <WorkoutDetailsPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
     { path: '/workouts/:workoutId/edit', element: <EditWorkoutPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
   ], { initialEntries: [path] })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
@@ -100,14 +100,28 @@ describe('workout history', () => {
   })
 })
 
+async function openDeleteConfirmation() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Дополнительные действия' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить тренировку' }))
+}
+
 describe('workout details and deletion', () => {
   it('shows snapshot values and distinguishes missing distance from zero', async () => {
     pages(`/workouts/${first}`)
-    await screen.findByText('Жим')
-    expect(screen.getByText('8 повторений · 22,5 кг')).toBeTruthy()
-    expect(screen.getByText('10 повторений · 0 кг')).toBeTruthy()
-    expect(screen.getByText('12 мин 30 с')).toBeTruthy()
-    expect(screen.getByText('1 мин 0 с · 0 км')).toBeTruthy()
+    await screen.findByText('Жим', { exact: true })
+    const metrics = screen.getByLabelText('Сводка тренировки')
+    expect(Array.from(metrics.querySelectorAll('dt'), term => [term.textContent, term.nextElementSibling?.textContent])).toEqual([
+      ['Упражнения', '2'], ['Подходы', '4'], ['Повторения', '18'], ['Объём', '180 кг'], ['Время кардио', '13 мин 30 с'],
+    ])
+    expect(screen.queryByText('Europe/Moscow')).toBeNull()
+    expect(screen.getByText(/23:00/)).toBeTruthy()
+    const strengthTable = within(screen.getByRole('table', { name: 'Подходы: Жим' }))
+    const cardioTable = within(screen.getByRole('table', { name: 'Подходы: Велотренажёр' }))
+    expect(strengthTable.getAllByRole('columnheader').map(el => el.textContent)).toEqual(['Подход', 'Вес', 'Повторения', 'Объём'])
+    expect(cardioTable.getAllByRole('columnheader').map(el => el.textContent)).toEqual(['Подход', 'Время', 'Дистанция'])
+    const values = (row: HTMLElement) => within(row).getAllByRole('cell').map(cell => cell.textContent)
+    expect(strengthTable.getAllByRole('row').slice(1).map(values)).toEqual([['22,5 кг', '8', '180 кг'], ['0 кг', '10', '0 кг']])
+    expect(cardioTable.getAllByRole('row').slice(1).map(values)).toEqual([['12 мин 30 с', '—'], ['1 мин', '0 км']])
   })
 
   it('does not fetch invalid UUIDs and displays unavailable state', async () => {
@@ -137,18 +151,19 @@ describe('workout details and deletion', () => {
       .mockResolvedValue(updated)
     const { client } = pages(`/workouts/${first}`, { getWorkout, replaceWorkout: vi.fn().mockResolvedValue(updated) })
     fireEvent.click(await screen.findByRole('button', { name: 'Редактировать' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Жим/, expanded: false }))
     await screen.findAllByLabelText('Повторения')
     void client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
     await waitFor(() => expect(getWorkout).toHaveBeenCalledTimes(3))
     fireEvent.change(screen.getAllByLabelText('Повторения')[0], { target: { value: '12' } })
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await screen.findByText('12 повторений · 22,5 кг')
+    await screen.findByRole('cell', { name: '12' })
     const signal = getWorkout.mock.calls[2][1]
     expect(signal?.aborted).toBe(true)
     finishOldRead(workout)
     await stale
     expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(updated)
-    expect(screen.getByText('12 повторений · 22,5 кг')).toBeTruthy()
+    expect(screen.getByRole('row', { name: /1\s+22,5 кг\s+12\s+270 кг/ })).toBeTruthy()
   })
 
   it('waits for a fresh detail read before initializing an edit from cache', async () => {
@@ -165,6 +180,7 @@ describe('workout details and deletion', () => {
     await screen.findByText('Загружаем тренировку…')
     expect(screen.queryByLabelText('Повторения')).toBeNull()
     resolveFresh(newer)
+    fireEvent.click(await screen.findByRole('button', { name: /Жим/, expanded: false }))
     expect((await screen.findAllByLabelText('Повторения'))[0]).toHaveProperty('value', '12')
   })
 
@@ -193,6 +209,7 @@ describe('workout details and deletion', () => {
       .mockResolvedValueOnce(workout)
       .mockRejectedValueOnce(new ApiError(404, undefined))
     const { client } = pages(`/workouts/${first}/edit`, { getWorkout })
+    fireEvent.click(await screen.findByRole('button', { name: /Жим/, expanded: false }))
     const reps = (await screen.findAllByLabelText('Повторения'))[0]
     fireEvent.change(reps, { target: { value: '17' } })
     await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
@@ -214,12 +231,13 @@ describe('workout details and deletion', () => {
 
   it('confirms deletion, removes cached detail, and resets history', async () => {
     const { api, client } = pages(`/workouts/${first}`)
-    fireEvent.click(await screen.findByRole('button', { name: 'Удалить тренировку' }))
+    await openDeleteConfirmation()
     let dialog = screen.getByRole('dialog')
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Отмена' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }))
     expect(api.deleteWorkout).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Удалить тренировку' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Дополнительные действия' }))
+    await openDeleteConfirmation()
     dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
     await screen.findByText('Тренировка удалена')
@@ -234,7 +252,7 @@ describe('workout details and deletion', () => {
       new ApiError(status, { code: 'internal_error', message: 'Ошибка сервера', requestId: 'synthetic' })
     const deleteWorkout = vi.fn<WorkoutApi['deleteWorkout']>().mockRejectedValueOnce(error)
     const { api } = pages(`/workouts/${first}`, { deleteWorkout })
-    fireEvent.click(await screen.findByRole('button', { name: 'Удалить тренировку' }))
+    await openDeleteConfirmation()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
     await screen.findByText('Сервер не подтвердил удаление.')
     expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Удалить' })).toBeNull()
@@ -252,7 +270,7 @@ describe('workout details and deletion', () => {
       .mockRejectedValueOnce(new ApiError(404, undefined))
     const deleteWorkout = vi.fn<WorkoutApi['deleteWorkout']>().mockRejectedValueOnce(new ApiError(0, undefined))
     pages(`/workouts/${first}`, { getWorkout, deleteWorkout })
-    fireEvent.click(await screen.findByRole('button', { name: 'Удалить тренировку' }))
+    await openDeleteConfirmation()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Проверить тренировку' }))
     await screen.findByText('Не удалось проверить тренировку. Повторите проверку.')
