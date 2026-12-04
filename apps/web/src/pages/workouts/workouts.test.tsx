@@ -138,9 +138,10 @@ describe('workout history', () => {
 })
 
 async function openDeleteConfirmation() {
-  const remove = await screen.findByRole('button', { name: 'Удалить тренировку' })
+  const remove = await screen.findByRole('button', { name: 'Действия тренировки' })
   remove.focus()
   fireEvent.click(remove)
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить тренировку' }))
   return remove
 }
 
@@ -176,7 +177,7 @@ describe('workout details and deletion', () => {
     fireEvent.click(card.getByRole('button', { name: 'Удалить упражнение' }))
     expect(screen.getByText('Пока нет упражнений')).toBeTruthy()
     expect(screen.getByText('Сохраняем изменения…')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Удалить тренировку' }).matches(':disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Действия тренировки' }).matches(':disabled')).toBe(true)
     rejectRemoval(new ApiError(500, undefined))
     const retry = await screen.findByRole('button', { name: 'Повторить сохранение' })
     expect(screen.getByText('Пока нет упражнений')).toBeTruthy()
@@ -203,7 +204,7 @@ describe('workout details and deletion', () => {
     const trigger = card.getByRole('button', { name: 'Действия упражнения' })
     const menu = () => card.queryByRole('group', { name: 'Действия упражнения' })
     expect(menu()).toBeNull()
-    const removeWorkout = screen.getByRole('button', { name: 'Удалить тренировку' })
+    const removeWorkout = screen.getByRole('button', { name: 'Действия тренировки' })
     expect(card.queryByRole('button', { name: 'Удалить тренировку' })).toBeNull()
     fireEvent.click(trigger)
     const actions = within(card.getByRole('group', { name: 'Действия упражнения' }))

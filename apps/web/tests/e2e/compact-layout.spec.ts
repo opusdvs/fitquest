@@ -55,6 +55,8 @@ test('короткие экраны и пять упражнений в реда
   const metrics = page.getByLabel('Сводка тренировки')
   await expect(metrics).toBeInViewport({ ratio: 1 })
   await expect(metrics.locator('dd')).toHaveText(['5', '6', '46', '935 кг'])
+  const metricRows = await metrics.locator('dd').evaluateAll(values => values.map(value => value.getBoundingClientRect().top))
+  expect(new Set(metricRows).size).toBe(1)
   await expect(metrics.getByText(/(?:длительность|время)/i)).toHaveCount(0)
   const rows = page.locator('[data-exercise-key]')
   await expect(rows).toHaveCount(names.length)
@@ -69,6 +71,16 @@ test('короткие экраны и пять упражнений в реда
   for (const [width, height] of [[320, 844], ...sizes]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    const add = page.getByRole('button', { name: 'Добавить упражнение', exact: true })
+    if (width < 1024) {
+      await expect(add).toHaveCSS('position', 'fixed')
+      const box = (await add.boundingBox())!
+      const nav = (await page.locator('nav[aria-label="Разделы FitQuest"]').boundingBox())!
+      expect(box.y + box.height).toBeLessThan(nav.y)
+      expect(box.x + box.width).toBeGreaterThan(width - 32)
+    } else {
+      await expect(add).not.toHaveCSS('position', 'fixed')
+    }
     await page.screenshot({ path: info.outputPath(`compact-editor-${width}.png`) })
   }
 
