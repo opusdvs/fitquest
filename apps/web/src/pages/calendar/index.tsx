@@ -2,7 +2,8 @@ import { Temporal } from '@js-temporal/polyfill'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { calendarViewQueryKey, useCalendarMonth, type CalendarApi, type CalendarView } from '../../entities/workout'
+import { calendarViewQueryKey, useCalendarMonth, type CalendarApi, type CalendarView, type WorkoutApi } from '../../entities/workout'
+import { useCreateWorkout } from '../../features/create-workout'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
 import { Button, CalendarDay, CalendarMonthHeader, Card, ContentState, ListRow } from '../../shared/ui'
 import { adjacentMonth, dayTitle, firstMonth, lastMonth, monthTitle, monthWeeks, normalizeCalendarParams } from './model'
@@ -73,7 +74,7 @@ function MonthGrid({ month, today, selected, records, select }: GridProps) {
   )
 }
 
-export function CalendarPage({ api, timeZone }: { api: CalendarApi; timeZone: string }) {
+export function CalendarPage({ api, workoutApi, timeZone }: { api: CalendarApi; workoutApi: Pick<WorkoutApi, 'createWorkout'>; timeZone: string }) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -89,6 +90,7 @@ export function CalendarPage({ api, timeZone }: { api: CalendarApi; timeZone: st
   const workouts = days?.find(item => item.date === day)?.workouts ?? []
   const canonicalSearch = normalized.toString()
   const currentSearch = params.toString()
+  const creation = useCreateWorkout(workoutApi, timeZone, `/calendar?${canonicalSearch}`, day)
   const view = useRef(client.getQueryData<CalendarView>(calendarViewQueryKey))
 
   useEffect(() => {
@@ -137,11 +139,6 @@ export function CalendarPage({ api, timeZone }: { api: CalendarApi; timeZone: st
     void navigate(`/workouts/${id}`, { state: { from: `/calendar?${canonicalSearch}` } })
   }
 
-  function startWorkout() {
-    client.setQueryData(calendarViewQueryKey, { search: canonicalSearch } satisfies CalendarView)
-    void navigate('/workouts/new', { state: { from: `/calendar?${canonicalSearch}` } })
-  }
-
   const retry = <Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>
   return <section className="calendar-page">
     <h1>Календарь</h1>
@@ -155,7 +152,8 @@ export function CalendarPage({ api, timeZone }: { api: CalendarApi; timeZone: st
       </Card>
       <section className="calendar-results" aria-labelledby="calendar-results-title">
         <h2 id="calendar-results-title">{day ? dayTitle(Temporal.PlainDate.from(day)) : 'Тренировки дня'}</h2>
-        {day && <Button id="calendar-create-workout" onClick={startWorkout}>Создать тренировку</Button>}
+        {day && <Button id="calendar-create-workout" loadingLabel={creation.loadingLabel} onClick={creation.create}>{creation.retry ? 'Повторить создание' : 'Создать тренировку'}</Button>}
+        {day && creation.message}
         {!days && query.isFetching && <ContentState state="loading" title="Загружаем месяц…" message="Данные появятся после загрузки." />}
         {!days && !query.isFetching && query.isError && <ContentState state="error" title="Не удалось загрузить месяц"
           message="Проверьте соединение и повторите." action={retry} />}

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { CalendarMonth, CreateWorkoutInput, ReplaceWorkoutInput, Workout, WorkoutHistory } from '../../shared/api'
 
 export type WorkoutApi = {
@@ -14,6 +14,12 @@ export type CalendarApi = {
 }
 
 export type CalendarView = { search: string; workoutId?: string }
+
+const workoutIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isWorkoutId(id: unknown): id is string {
+  return typeof id === 'string' && workoutIdPattern.test(id)
+}
 
 export const historyViewQueryKey = ['workouts', 'history-view'] as const
 export const workoutHistoryQueryKey = ['workouts', 'history'] as const
@@ -66,4 +72,21 @@ export function useWorkout(api: WorkoutApi, id: string, enabled = true) {
     retry: false,
     networkMode: 'always',
   })
+}
+
+export async function refreshWorkoutLists(client: QueryClient) {
+  await Promise.all([
+    client.cancelQueries({ queryKey: workoutHistoryQueryKey }),
+    client.cancelQueries({ queryKey: calendarQueryKey }),
+  ])
+  client.removeQueries({ queryKey: historyViewQueryKey })
+  await Promise.all([
+    client.resetQueries({ queryKey: workoutHistoryQueryKey }),
+    client.invalidateQueries({ queryKey: calendarQueryKey }),
+  ])
+}
+
+export function cacheWorkout(client: QueryClient, workout: Workout) {
+  void client.cancelQueries({ queryKey: workoutDetailQueryKey(workout.id) })
+  return client.setQueryData<Workout>(workoutDetailQueryKey(workout.id), workout) ?? workout
 }

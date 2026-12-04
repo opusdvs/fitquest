@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { calendarQueryKey, type CalendarApi } from '../../entities/workout'
+import { calendarQueryKey, type CalendarApi, type WorkoutApi } from '../../entities/workout'
 import type { CalendarMonth } from '../../shared/api'
 import { CalendarPage } from '.'
 import { adjacentMonth, monthTitle, monthWeeks, normalizeCalendarParams } from './model'
@@ -26,16 +26,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderCalendar(path = '/calendar?month=2026-10&day=2026-10-25', getCalendarMonth?: CalendarApi['getCalendarMonth'], zone = timeZone) {
+function renderCalendar(path = '/calendar?month=2026-10&day=2026-10-25', getCalendarMonth?: CalendarApi['getCalendarMonth'], zone = timeZone, createWorkout: WorkoutApi['createWorkout'] = vi.fn(async body => ({ ...body, id: firstId, exercises: [] }))) {
   const api: CalendarApi = { getCalendarMonth: getCalendarMonth ?? vi.fn(async month => month === october.month ? october : empty(month)) }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter([
-    { path: '/calendar', element: <CalendarPage api={api} timeZone={zone} /> },
-    { path: '/workouts/new', element: <h1>Новая тренировка</h1> },
+    { path: '/calendar', element: <CalendarPage api={api} workoutApi={{ createWorkout }} timeZone={zone} /> },
     { path: '/workouts/:workoutId', element: <h1>Тренировка</h1> },
   ], { initialEntries: [path] })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
-  return { api, router, client }
+  return { api, router, client, createWorkout }
 }
 
 function dateButton(day: number) {
@@ -68,15 +67,41 @@ describe('calendar dates', () => {
 })
 
 describe('calendar page', () => {
-  it.each(['2026-10-25', '2026-10-24', '2026-11-01'])('opens creation for selected day %s', async day => {
+  it.each([
+    ['2026-10-25', '2026-10-25T00:30:00Z'],
+    ['2026-10-24', '2026-10-24T00:30:00Z'],
+    ['2026-03-29', '2026-03-29T01:30:00Z'],
+    ['2026-11-01', '2026-11-01T01:30:00Z'],
+  ])('creates a workout for selected day %s', async (day, startedAt) => {
+    vi.setSystemTime(new Date('2026-12-03T01:30:00Z'))
     const search = `month=${day.slice(0, 7)}&day=${day}`
-    const { router } = renderCalendar(`/calendar?${search}`)
+    const { router, createWorkout } = renderCalendar(`/calendar?${search}`)
     fireEvent.click(screen.getByRole('button', { name: 'Создать тренировку' }))
-    expect(await screen.findByRole('heading', { name: 'Новая тренировка' })).toBeTruthy()
-    expect(router.state.location.pathname).toBe('/workouts/new')
+    expect(await screen.findByRole('heading', { name: 'Тренировка' })).toBeTruthy()
+    expect(createWorkout).toHaveBeenCalledExactlyOnceWith({ startedAt, exercises: [] })
+    expect(router.state.location.pathname).toBe(`/workouts/${firstId}`)
     expect(router.state.location.state).toEqual({ from: `/calendar?${search}` })
     await act(async () => { await router.navigate(-1) })
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Создать тренировку' })))
+    expect(router.state.location.search).toBe(`?${search}`)
+  })
+
+  it('does not navigate after creation finishes for a previously selected day', async () => {
+    let finish!: (value: Awaited<ReturnType<WorkoutApi['createWorkout']>>) => void
+    const createWorkout = vi.fn<WorkoutApi['createWorkout']>(() => new Promise(resolve => { finish = resolve }))
+    const { router } = renderCalendar(undefined, undefined, timeZone, createWorkout)
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тренировку' }))
+    await waitFor(() => expect(createWorkout).toHaveBeenCalledTimes(1))
+    fireEvent.click(dateButton(24))
+    await waitFor(() => expect(router.state.location.search).toContain('day=2026-10-24'))
+    await act(async () => { finish({ id: firstId, startedAt: '2026-10-25T00:30:00Z', exercises: [] }) })
+    expect(router.state.location.pathname).toBe('/calendar')
+  })
+
+  it('does not send a workout on a date skipped in the profile time zone', async () => {
+    const { createWorkout } = renderCalendar('/calendar?month=2011-12&day=2011-12-30', undefined, 'Pacific/Apia')
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тренировку' }))
+    await screen.findByText('Не удалось определить время начала тренировки. Выберите другой день.')
+    expect(createWorkout).not.toHaveBeenCalled()
   })
 
   it('requires a selected day before starting a workout', () => {

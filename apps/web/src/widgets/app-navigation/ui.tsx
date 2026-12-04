@@ -51,7 +51,12 @@ export function AppNavigation({ links, current, children, onNavigate }: AppNavig
         const rect = control.getBoundingClientRect()
         const clearance = 4
         const top = (topBar?.getBoundingClientRect().bottom ?? 0) + clearance
-        const bottom = (bottomBar?.offsetHeight ? bottomBar.getBoundingClientRect().top : window.innerHeight) - clearance
+        // Focus margin also reserves room for optional fixed actions inside the page.
+        const style = getComputedStyle(target)
+        const bottomMargin = Number.parseFloat(style.scrollMarginBlockEnd)
+        const bottomClearance = style.getPropertyValue('--fq-focus-overlay-bottom') && Number.isFinite(bottomMargin)
+          ? Math.max(clearance, bottomMargin - (bottomBar?.offsetHeight ?? 0)) : clearance
+        const bottom = (bottomBar?.offsetHeight ? bottomBar.getBoundingClientRect().top : window.innerHeight) - bottomClearance
         if (rect.height > bottom - top) return
         if (rect.top < top) window.scrollBy(0, rect.top - top)
         else if (rect.bottom > bottom) window.scrollBy(0, rect.bottom - bottom)

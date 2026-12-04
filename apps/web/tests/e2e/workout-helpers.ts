@@ -28,9 +28,19 @@ export function action(page: Page, name: string) {
   return button(page, name).or(page.getByRole('link', { name, exact: true }))
 }
 
-export async function newWorkout(page: Page) {
-  await action(page, 'Записать тренировку').click()
-  await expect(page).toHaveURL(/\/workouts\/new$/)
+export async function newWorkout(page: Page, source: 'history' | 'calendar' = 'history', keyboard = false) {
+  const created = page.waitForResponse(response => response.url().endsWith('/api/v1/workouts') && response.request().method() === 'POST')
+  const create = button(page, source === 'history' ? 'Записать тренировку' : 'Создать тренировку')
+  if (keyboard) await create.press('Enter')
+  else await create.click()
+  const response = await created
+  expect(response.status()).toBe(201)
+  expect(response.request().postDataJSON().exercises).toEqual([])
+  const workout = await response.json()
+  expect(workout.exercises).toEqual([])
+  await expect(page).toHaveURL(new RegExp(`/workouts/${workout.id}$`))
+  await expect(page.getByText('Пока нет упражнений', { exact: true })).toBeVisible()
+  return workout
 }
 
 export async function selectExercise(page: Page, name: string) {
@@ -38,13 +48,14 @@ export async function selectExercise(page: Page, name: string) {
   await page.getByText(name, { exact: true }).filter({ visible: true }).click()
 }
 
-export async function saveNewWorkout(page: Page) {
-  const created = page.waitForResponse(response => response.url().endsWith('/api/v1/workouts') && response.request().method() === 'POST')
-  await button(page, 'Сохранить').click()
-  const response = await created
-  expect(response.status()).toBe(201)
-  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
-  return response.request().postDataJSON()
+export async function readWorkout(page: Page) {
+  await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
+  const endpoint = '/api/v1' + new URL(page.url()).pathname
+  const read = page.waitForResponse(response => response.url().endsWith(endpoint) && response.request().method() === 'GET')
+  await page.reload()
+  const response = await read
+  expect(response.status()).toBe(200)
+  return response.json()
 }
 
 export async function updateWorkout(page: Page, action: () => Promise<void>) {

@@ -22,14 +22,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exerciseOverrides: Partial<ExerciseApi> = {}, initialDate?: string) {
+function setup(existing: Workout = { ...workout, exercises: [] }, overrides: Partial<WorkoutApi> = {}, exerciseOverrides: Partial<ExerciseApi> = {}) {
   const api: WorkoutApi = {
     listWorkouts: vi.fn(async () => ({ items: [] })),
     getWorkout: vi.fn(async () => workout),
     createWorkout: vi.fn(async () => workout),
     replaceWorkout: vi.fn<WorkoutApi['replaceWorkout']>(async (id, body) => ({
       ...body, id, exercises: body.exercises.map((item, index) => {
-        const original = existing?.exercises.find(previous => previous.id === item.id)
+        const original = existing.exercises.find(previous => previous.id === item.id)
         const catalog = item.exerciseId === cardio.id ? cardio : exercise
         return { ...item, name: original?.name ?? catalog.name, type: original?.type ?? catalog.type, id: item.id ?? `created-${index}` }
       }),
@@ -47,7 +47,7 @@ function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exercise
   const saved = vi.fn()
   const router = createMemoryRouter([
     { path: '/workouts', element: <h1>История</h1> },
-    { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} initialDate={initialDate} onSaved={value => { saved(value); if (!existing) void router.navigate('/workouts') }} onCancel={() => void router.navigate('/workouts')} /> },
+    { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} onSaved={saved} /> },
   ], { initialEntries: ['/workouts', '/editor'] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
@@ -84,44 +84,27 @@ function editRepetitions(value: string) {
 }
 
 describe('workout editor', () => {
-  it('creates an empty workout without relaxing date and time validation', async () => {
+  it('validates date and time when editing a saved empty workout', async () => {
     const emptyWorkout = { ...workout, startedAt: '2026-12-02T06:30:00Z', exercises: [] }
-    const { api, saved } = setup(undefined, { createWorkout: vi.fn().mockResolvedValue(emptyWorkout) })
+    const { api, saved } = setup(emptyWorkout)
     expect(screen.getByText('Пока нет упражнений')).toBeTruthy()
     expect(screen.getByText('Упражнения можно добавить сейчас или позже.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
     field('Дата', '')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(api.createWorkout).not.toHaveBeenCalled()
+    fireEvent.blur(screen.getByLabelText('Дата'))
+    expect(api.replaceWorkout).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Дата').getAttribute('aria-invalid')).toBe('true')
     field('Дата', '2026-12-02')
     field('Время', '')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(api.createWorkout).not.toHaveBeenCalled()
+    fireEvent.blur(screen.getByLabelText('Время'))
+    expect(api.replaceWorkout).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Время').getAttribute('aria-invalid')).toBe('true')
-    field('Время', '08:30')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => expect(saved).toHaveBeenCalledWith(emptyWorkout))
-    expect(api.createWorkout).toHaveBeenCalledExactlyOnceWith({ startedAt: emptyWorkout.startedAt, exercises: [] })
-    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
-  })
-
-  it.each([
-    { date: '2026-03-29', instant: '2026-03-29T01:30:00Z', overlap: false },
-    { date: '2026-10-25', instant: '2026-10-25T01:30:00Z', overlap: true },
-  ])('validates prefilled local time on a DST transition ($date)', async ({ date, instant, overlap }) => {
-    vi.setSystemTime(new Date('2026-12-03T01:30:00Z'))
-    const { api, saved } = setup(undefined, {}, {}, date)
-    await add(exercise.name)
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    field('Время', '09:30')
+    fireEvent.blur(screen.getByLabelText('Время'))
+    await waitFor(() => expect(saved).toHaveBeenCalledWith({ ...emptyWorkout, startedAt: '2026-12-02T07:30:00Z' }))
+    expect(api.replaceWorkout).toHaveBeenCalledExactlyOnceWith(workout.id, { startedAt: '2026-12-02T07:30:00Z', exercises: [] })
     expect(api.createWorkout).not.toHaveBeenCalled()
-    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe(date)
-    expect((screen.getByLabelText('Время') as HTMLInputElement).value).toBe('03:30')
-    if (overlap) field('Смещение UTC', '+02:00')
-    else field('Время', '04:30')
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-    expect(api.createWorkout).toHaveBeenCalledWith({ startedAt: instant, exercises: [{ exerciseId: exercise.id, sets: [] }] })
   })
 
   it('adds an empty set and shows placeholders until values are provided', async () => {
@@ -310,12 +293,15 @@ describe('workout editor', () => {
     expect(setButton(1).getAttribute('aria-invalid')).not.toBe('true')
   })
 
-  it('creates mixed workout, validates precision, preserves optional distance and navigates after save', async () => {
+  it('adds mixed exercises to a saved workout, validates precision and preserves optional distance', async () => {
     const { api, saved } = setup()
     fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
     field('Дата', '2026-12-02')
     field('Время', '08:30')
+    fireEvent.blur(screen.getByLabelText('Время'))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
     await add(exercise.name)
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(2))
     fireEvent.click(screen.getByRole('button', { name: 'Добавить подход', description: exercise.name }))
     field('Повторения', '8')
     field('Вес', '22,5001')
@@ -324,20 +310,21 @@ describe('workout editor', () => {
     expect(strengthDialog.getByLabelText('Вес').getAttribute('aria-invalid')).toBe('true')
     field('Вес', '22,501')
     fireEvent.click(strengthDialog.getByRole('button', { name: 'Добавить' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(3))
     await add(cardio.name)
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(4))
     fireEvent.click(screen.getByRole('button', { name: 'Добавить подход', description: cardio.name }))
     field('Минуты', '10')
     field('Секунды', '20')
     field('Дистанция', '0')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Добавить' }))
     expect(api.createWorkout).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-    expect(api.createWorkout).toHaveBeenCalledWith({ startedAt: '2026-12-02T06:30:00Z', exercises: [
-      { exerciseId: exercise.id, sets: [{ type: 'strength', repetitions: 8, weightGrams: 22501 }] },
-      { exerciseId: cardio.id, sets: [{ type: 'cardio', durationSeconds: 620, distanceMeters: 0 }] },
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(5))
+    expect(api.replaceWorkout).toHaveBeenLastCalledWith(workout.id, { startedAt: '2026-12-02T06:30:00Z', exercises: [
+      { id: 'created-0', exerciseId: exercise.id, sets: [{ type: 'strength', repetitions: 8, weightGrams: 22501 }] },
+      { id: 'created-1', exerciseId: cardio.id, sets: [{ type: 'cardio', durationSeconds: 620, distanceMeters: 0 }] },
     ] })
-    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Тренировка' })).toBeTruthy()
   })
 
   it('provides exercise context and keeps keyboard focus after removal', async () => {

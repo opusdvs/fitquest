@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { button, newWorkout, saveNewWorkout, selectExercise, signIn, updateWorkout } from './workout-helpers'
+import { button, newWorkout, selectExercise, signIn, updateWorkout } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
@@ -20,26 +20,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.setViewportSize({ width, height })
       await signIn(page)
       const calendarUrl = '/calendar?month=2026-10&day=2026-10-25'
+      await page.clock.setFixedTime(new Date('2026-10-25T12:15:00Z'))
       if (source === 'calendar') {
         await page.goto(calendarUrl)
         await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
-        await button(page, 'Создать тренировку').click()
-        await expect(page).toHaveURL(/\/workouts\/new$/)
-      } else {
-        await newWorkout(page)
       }
-      await page.getByRole('button', { name: /Начало тренировки/ }).click()
-      if (source === 'calendar') {
-        await expect(page.getByLabel('Дата', { exact: true })).toHaveValue('2026-10-25')
-      } else {
-        await page.getByLabel('Дата', { exact: true }).fill('2026-10-25')
-      }
-      await page.getByLabel('Время', { exact: true }).fill('12:15')
-      const creation = page.waitForResponse(response => response.url().endsWith('/api/v1/workouts') && response.request().method() === 'POST')
-      const input = await saveNewWorkout(page)
-      expect(input.exercises).toEqual([])
-      const created = await (await creation).json()
-      expect(created.exercises).toEqual([])
+      const created = await newWorkout(page, source)
+      expect(created.startedAt).toBe('2026-10-25T12:15:00Z')
+      await expect(page.getByRole('button', { name: 'Сохранить' })).toHaveCount(0)
       const path = `/workouts/${created.id}`
       const summary = page.getByLabel('Сводка тренировки').locator('dd')
       const empty = page.getByText('Пока нет упражнений', { exact: true })

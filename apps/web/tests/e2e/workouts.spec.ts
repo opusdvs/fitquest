@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
-import { action, button, newWorkout, saveNewWorkout, selectExercise, setButton, signIn, updateWorkout } from './workout-helpers'
+import { action, button, newWorkout, readWorkout, selectExercise, setButton, signIn, updateWorkout } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
@@ -60,7 +60,7 @@ test('смешанная тренировка, полная точность, р
   for (const [width, height] of [[320, 844], [390, 844], [1440, 900]]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
-    await expect(button(page, 'Сохранить')).toBeVisible()
+    await expect(button(page, 'Добавить упражнение')).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`workout-editor-${width}-200-percent.png`) })
   }
   await page.evaluate(() => { document.documentElement.style.fontSize = '' })
@@ -72,8 +72,8 @@ test('смешанная тренировка, полная точность, р
   await expect(picker).not.toBeVisible()
   await expect(button(page, 'Добавить упражнение')).toBeFocused()
 
-  const created = await saveNewWorkout(page)
-  expect(created.exercises).toEqual([
+  const created = await readWorkout(page)
+  expect(created.exercises).toMatchObject([
     { exerciseId: expect.any(String), sets: [{ type: 'strength', repetitions: 12, weightGrams: 12345 }] },
     { exerciseId: expect.any(String), sets: [{ type: 'cardio', durationSeconds: 510, distanceMeters: 1234 }] },
   ])
@@ -129,37 +129,37 @@ test('пропущенное время, неоднозначное время �
   await page.getByRole('button', { name: /Начало тренировки/ }).click()
   const date = page.getByLabel('Дата', { exact: true })
   const time = page.getByLabel('Время', { exact: true })
+  await fillStrength(page)
+  await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
   await date.fill('2026-03-29')
   await time.fill('03:30')
-  await fillStrength(page)
-  await button(page, 'Сохранить').click()
+  await time.press('Enter')
   await expect(time).toHaveAttribute('aria-invalid', 'true')
-  await expect(page).toHaveURL(/\/workouts\/new$/)
+  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
 
   await date.fill('2026-10-25')
   await time.fill('03:30')
-  await button(page, 'Сохранить').click()
+  await time.press('Enter')
   const offset = page.getByLabel('Смещение UTC')
   await expect(offset).toBeVisible()
   await expect(offset.locator('option[value="+03:00"]')).toHaveCount(1)
   await expect(offset.locator('option[value="+02:00"]')).toHaveCount(1)
 
+  const detailUrl = page.url()
   await page.goBack()
   const guard = page.getByRole('dialog')
   await expect(guard).toBeVisible()
   await guard.getByRole('button', { name: 'Продолжить редактирование' }).click()
-  await expect(page).toHaveURL(/\/workouts\/new$/)
+  await expect(page).toHaveURL(detailUrl)
   await expect(date).toHaveValue('2026-10-25')
   await expect(setButton(page, 1, 'Жим гантелей')).toContainText('12 повт.')
   await offset.selectOption('+02:00')
-  const stored = await saveNewWorkout(page)
+  const stored = await updateWorkout(page, () => time.press('Enter'))
   expect(new Date(stored.startedAt).toISOString()).toBe('2026-10-25T01:30:00.000Z')
 })
 
-test('потеря ответа на сохранение не создаёт дубликат, результат доступен из истории', async ({ page, context }) => {
+test('потеря ответа на создание не создаёт дубликат, результат доступен из истории', async ({ page, context }) => {
   await signIn(page)
-  await newWorkout(page)
-  await fillStrength(page)
   const statuses: number[] = []
   let writes = 0
   await page.route(workoutsEndpoint, async route => {
@@ -172,15 +172,15 @@ test('потеря ответа на сохранение не создаёт д
     statuses.push(response.status())
     await route.abort()
   })
-  await button(page, 'Сохранить').click()
-  const verify = page.getByRole('link', { name: /проверить историю/i })
+  await button(page, 'Записать тренировку').click()
+  const verify = page.getByRole('link', { name: /проверьте историю/i })
   await expect(verify).toBeVisible()
-  await expect(setButton(page, 1, 'Жим гантелей')).toContainText('12 повт.')
+  await expect(page).toHaveURL(/\/workouts$/)
   const otherPromise = context.waitForEvent('page')
   await verify.click()
   const other = await otherPromise
   await expect(other).toHaveURL(/\/workouts$/)
-  await expect(other.locator('a[href^="/workouts/"]:not([href="/workouts/new"])').filter({ visible: true })).toHaveCount(1)
+  await expect(other.locator('a[href^="/workouts/"]').filter({ visible: true })).toHaveCount(1)
   expect(statuses).toEqual([201])
   expect(writes).toBe(1)
 })
@@ -209,7 +209,7 @@ test('история догружает страницы по курсору и 
     ids.push((await response.json()).id)
   }
   await page.reload()
-  const rows = page.locator('a[href^="/workouts/"]:not([href="/workouts/new"])')
+  const rows = page.locator('a[href^="/workouts/"]')
   await expect(rows).toHaveCount(20)
   await expect(rows.first()).toHaveAttribute('href', `/workouts/${ids[20]}`)
   await button(page, 'Загрузить ещё').click()
@@ -256,8 +256,10 @@ test('личное упражнение из редактора, несколь�
   await setButton(page, 2, 'Жим гантелей').click()
   await page.getByRole('button', { name: 'Удалить подход', exact: true }).click()
   await expect(setButton(page, 2, 'Жим гантелей')).toHaveCount(0)
+  await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
 
-  await page.route(workoutsEndpoint, async route => {
+  await page.route('**/api/v1/workouts/*', async route => {
+    if (route.request().method() !== 'PATCH') return route.continue()
     await route.fulfill({
       status: 422,
       json: {
@@ -268,7 +270,9 @@ test('личное упражнение из редактора, несколь�
       },
     })
   }, { times: 1 })
-  await button(page, 'Сохранить').click()
+  await setButton(page, 1, 'Жим гантелей').click()
+  await page.getByLabel('Вес', { exact: true }).fill('13')
+  await button(page, 'Применить').click()
   const invalidSet = setButton(page, 1, 'Жим гантелей')
   await expect(invalidSet).toHaveAttribute('aria-invalid', 'true')
   await expect(invalidSet).toBeFocused()
@@ -277,7 +281,7 @@ test('личное упражнение из редактора, несколь�
   await expect(page.getByLabel('Повторения', { exact: true })).toHaveValue('12')
   await page.getByLabel('Вес', { exact: true }).fill('0')
   await button(page, 'Применить').click()
-  const stored = await saveNewWorkout(page)
+  const stored = await readWorkout(page)
   expect(stored.exercises[0].sets).toEqual([{ type: 'strength', repetitions: 12, weightGrams: 0 }])
   expect(stored.exercises[1].sets).toEqual([{ type: 'cardio', durationSeconds: 60 }])
   await expect(page.getByText(name, { exact: true })).toBeVisible()
@@ -287,7 +291,7 @@ test('потерянный ответ DELETE: сохранённая запис�
   await signIn(page)
   await newWorkout(page)
   await fillStrength(page)
-  await saveNewWorkout(page)
+  await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
   const url = page.url()
   const pattern = '**/api/v1/workouts/*'
   const statuses: number[] = []
@@ -337,7 +341,7 @@ test('смена сессии в другой вкладке очищает че
   await signIn(page)
   await newWorkout(page)
   await fillStrength(page)
-  await saveNewWorkout(page)
+  await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
   await action(page, 'Назад').click()
   await newWorkout(page)
   await fillStrength(page)
@@ -371,7 +375,7 @@ test('сохраняет упражнения без подходов, пуст�
   await page.getByLabel('Повторения', { exact: true }).fill('8')
   await button(page, 'Применить').click()
   await fillCardio(page)
-  const created = await saveNewWorkout(page)
+  const created = await readWorkout(page)
   expect(created.exercises.map((exercise: { sets: unknown[] }) => exercise.sets)).toEqual([
     [], [{ type: 'strength' }, { type: 'strength', repetitions: 8 }],
     [{ type: 'cardio', durationSeconds: 510, distanceMeters: 1234 }],

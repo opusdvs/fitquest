@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, Navigate, RouterProvider } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
 import { calendarQueryKey, workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
-import { NewWorkoutPage, WorkoutEditRedirect, WorkoutDetailsPage, WorkoutHistoryPage } from '.'
+import { WorkoutEditRedirect, WorkoutDetailsPage, WorkoutHistoryPage } from '.'
 
 const first = '00000000-0000-0000-0000-000000000001'
 const second = '00000000-0000-0000-0000-000000000002'
@@ -61,7 +61,7 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWo
   }
   const router = createMemoryRouter([
     { path: '/workouts', element: <WorkoutHistoryPage api={api} timeZone="Europe/Moscow" /> },
-    { path: '/workouts/new', element: <NewWorkoutPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
+    { path: '/workouts/new', element: <Navigate to="/calendar" replace /> },
     { path: '/calendar', element: <h1>Календарь</h1> },
     { path: '/workouts/:workoutId', element: <WorkoutDetailsPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
     { path: '/workouts/:workoutId/edit', element: <WorkoutEditRedirect /> },
@@ -70,28 +70,102 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWo
   return { api, client, router }
 }
 
-describe('creation from calendar', () => {
-  const from = '/calendar?month=2026-10&day=2026-10-25'
-
-  it('prefills the selected date and profile-local time and returns on cancellation', async () => {
-    vi.setSystemTime(new Date('2026-12-02T21:30:00Z'))
-    const { api, router } = pages('/workouts/new', {}, undefined, { from })
-    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
-    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe('2026-10-25')
-    expect((screen.getByLabelText('Время') as HTMLInputElement).value).toBe('00:30')
-    fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2026-10-24' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Выйти без сохранения?' })).getByRole('button', { name: 'Выйти без сохранения' }))
-    expect(await screen.findByRole('heading', { name: 'Календарь' })).toBeTruthy()
-    expect(router.state.location.search).toBe('?month=2026-10&day=2026-10-25')
+describe('direct creation from history', () => {
+  it('redirects the old creation route to calendar without POST', async () => {
+    const { api, router } = pages('/workouts/new')
+    await screen.findByRole('heading', { name: 'Календарь' })
+    expect(router.state.location.pathname).toBe('/calendar')
     expect(api.createWorkout).not.toHaveBeenCalled()
   })
 
-  it.each([undefined, { from: '/calendar?month=2026-02&day=2026-02-30' }, { from: 'https://example.test/calendar?month=2026-10&day=2026-10-25' }])('uses the normal initial date without valid calendar context (%j)', state => {
-    vi.setSystemTime(new Date('2026-12-02T21:30:00Z'))
-    pages('/workouts/new', {}, undefined, state)
-    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
-    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe('2026-12-03')
+  it('creates an empty workout only once and opens its detail after success', async () => {
+    const startedAt = '2026-12-02T21:30:00.000Z'
+    vi.setSystemTime(new Date(startedAt))
+    let finish!: (workout: Workout) => void
+    const created = { id: first, startedAt, exercises: [] }
+    const createWorkout = vi.fn<WorkoutApi['createWorkout']>(() => new Promise(resolve => { finish = resolve }))
+    const { router } = pages('/workouts', {
+      listWorkouts: vi.fn(async () => ({ items: [] })),
+      createWorkout, getWorkout: vi.fn(async () => created),
+    })
+    await screen.findByText('Пока нет тренировок')
+    const button = screen.getByRole('button', { name: 'Записать тренировку' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(createWorkout).toHaveBeenCalledExactlyOnceWith({ startedAt, exercises: [] }))
+    expect(router.state.location.pathname).toBe('/workouts')
+    await screen.findByText('Создаём тренировку…', { selector: '[role="status"]' })
+    await act(async () => { finish(created) })
+    await screen.findByText('Пока нет упражнений')
+    expect(router.state.location.pathname).toBe(`/workouts/${first}`)
+    expect(router.state.location.state).toEqual({ from: '/workouts' })
+  })
+
+  it.each([
+    {},
+    { id: 'bad', startedAt: '2026-12-02T21:30:00Z', exercises: [] },
+    { id: first, startedAt: 'invalid', exercises: [] },
+    { id: first, startedAt: workout.startedAt },
+    { id: first, startedAt: workout.startedAt, exercises: workout.exercises },
+  ])('treats an invalid success response as an unknown result (%j)', async invalidResponse => {
+    const createWorkout = vi.fn<WorkoutApi['createWorkout']>().mockResolvedValue(invalidResponse as Workout)
+    const { router, api, client } = pages('/workouts', { createWorkout })
+    fireEvent.click(screen.getByRole('button', { name: 'Записать тренировку' }))
+    await screen.findByText(/Не удалось подтвердить создание тренировки/)
+    expect(screen.getByRole('button', { name: 'Повторить создание' })).toBeTruthy()
+    expect(createWorkout).toHaveBeenCalledTimes(1)
+    expect(router.state.location.pathname).toBe('/workouts')
+    expect(api.getWorkout).not.toHaveBeenCalled()
+    expect(client.getQueryData(workoutDetailQueryKey(first))).toBeUndefined()
+  })
+
+  it('preserves keyboard focus when a lost response creates the first list entry', async () => {
+    const createWorkout = vi.fn<WorkoutApi['createWorkout']>().mockRejectedValue(new Error('network'))
+    const listWorkouts = vi.fn<WorkoutApi['listWorkouts']>()
+      .mockResolvedValueOnce({ items: [] })
+      .mockResolvedValue({ items: [{ id: first, startedAt: workout.startedAt }] })
+    pages('/workouts', { createWorkout, listWorkouts })
+    await screen.findByText('Пока нет тренировок')
+    const button = screen.getByRole('button', { name: 'Записать тренировку' })
+    act(() => { button.focus() })
+    fireEvent.click(button)
+    const retry = await screen.findByRole('button', { name: 'Повторить создание' })
+    await screen.findByRole('list', { name: 'Тренировки' })
+    expect(document.activeElement).toBe(retry)
+  })
+
+  it('does not create in parallel or navigate after leaving and reopening history', async () => {
+    let finish!: (value: Workout) => void
+    const createWorkout = vi.fn<WorkoutApi['createWorkout']>(() => new Promise(resolve => { finish = resolve }))
+    const { router } = pages('/workouts', { createWorkout })
+    fireEvent.click(screen.getByRole('button', { name: 'Записать тренировку' }))
+    await waitFor(() => expect(createWorkout).toHaveBeenCalledTimes(1))
+    await act(async () => { await router.navigate('/calendar') })
+    await act(async () => { await router.navigate('/workouts') })
+    const loading = await screen.findByText('Создаём тренировку…', { selector: '[role="status"]' })
+    expect(loading).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Записать тренировку/ }))
+    await act(async () => { finish({ ...workout, exercises: [] }) })
+    expect(createWorkout).toHaveBeenCalledTimes(1)
+    expect(router.state.location.pathname).toBe('/workouts')
+  })
+
+  it.each([new ApiError(422, { code: 'validation_failed', message: 'Ошибка', requestId: 'test-request' }), new Error('network')])('offers manual retry with original time after failure %s', async error => {
+    const startedAt = '2026-12-02T21:30:00.000Z'
+    vi.setSystemTime(new Date(startedAt))
+    const created = { id: first, startedAt, exercises: [] }
+    const createWorkout = vi.fn<WorkoutApi['createWorkout']>()
+      .mockRejectedValueOnce(error).mockResolvedValueOnce(created)
+    const { router } = pages('/workouts', { createWorkout })
+    fireEvent.click(screen.getByRole('button', { name: 'Записать тренировку' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(error instanceof ApiError ? 'Не удалось создать тренировку' : 'Не удалось подтвердить создание тренировки')
+    expect(router.state.location.pathname).toBe('/workouts')
+    expect(createWorkout).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(new Date('2026-12-03T21:30:00Z'))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить создание' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/workouts/${first}`))
+    expect(createWorkout.mock.calls).toEqual([[{ startedAt, exercises: [] }], [{ startedAt, exercises: [] }]])
   })
 })
 

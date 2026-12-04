@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { updateWorkout } from './workout-helpers'
+import { newWorkout, updateWorkout } from './workout-helpers'
 
 const sizes = [[360, 800], [390, 844], [768, 1024], [1280, 800], [1440, 900]]
 const names = [
@@ -21,8 +21,9 @@ test('короткие экраны и пять упражнений в реда
   expect(login.status()).toBe(200)
   const headers = { origin, authorization: `Bearer ${(await login.json()).accessToken}` }
 
-  for (const [url, title] of [['/workouts', 'Пока нет тренировок'], ['/workouts/new', 'Пока нет упражнений']]) {
-    await page.goto(url)
+  await page.goto('/workouts')
+  for (const title of ['Пока нет тренировок', 'Пока нет упражнений']) {
+    if (title === 'Пока нет упражнений') await newWorkout(page)
     await expect(page.getByText(title, { exact: true })).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     for (const [width, height] of sizes) {
