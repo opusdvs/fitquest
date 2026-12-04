@@ -33,7 +33,7 @@ apply_policy /usr/sbin/iptables /usr/sbin/iptables-restore <<'RULES'
 -F FITQUEST-INGRESS
 -A FITQUEST-INGRESS -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 -A FITQUEST-INGRESS -i eth0 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 80 -j RETURN
--A FITQUEST-INGRESS -i eth0 -s 72.56.118.96/32 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 443 -j RETURN
+-A FITQUEST-INGRESS -i eth0 -p tcp -m conntrack --ctstate DNAT --ctorigdst 195.133.40.202 --ctorigdstport 443 -j RETURN
 -A FITQUEST-INGRESS -i eth0 -j DROP
 -A FITQUEST-INGRESS -i eth1 -j DROP
 -A FITQUEST-INGRESS -j RETURN
