@@ -1,5 +1,7 @@
 # Аудит Production-сервера (8.7)
 
+Исторический отчёт до подготовки и выкладки v0.1.0. Текущая политика сервера описана в [регламенте подготовки](production-server-setup.md), результаты запуска и приёмки — в [Production runbook](production-deployment.md).
+
 Дата проверки: 3 декабря 2026 года, UTC. Основание: [системные требования](server-requirements.md) и [дорожная карта v0.1.0](../roadmap/v0.1.0.md#8-развёртывание).
 Владелец согласовал отдельный сервер `prod.fitquest.buildbyte.ru` (IPv4
 `195.133.40.202`, hostname `prod-fitquest`). Development остаётся
