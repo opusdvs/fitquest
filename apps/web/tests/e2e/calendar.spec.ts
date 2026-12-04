@@ -177,6 +177,7 @@ test('календарь реальных тренировок: DST, ссылк�
   await expect(workouts(page)).toHaveCount(1)
   await expect(workouts(page).first()).toHaveAttribute('href', second)
   await workouts(page).first().click()
+  await button(page, 'Дополнительные действия').click()
   await button(page, 'Удалить тренировку').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
   await expect(page).toHaveURL(/\/workouts$/)

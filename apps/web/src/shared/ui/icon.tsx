@@ -10,6 +10,8 @@ type IconName =
   | 'circle-alert'
   | 'circle-check'
   | 'dumbbell'
+  | 'ellipsis-vertical'
+  | 'pencil'
   | 'history'
   | 'loader-circle'
   | 'trash-2'

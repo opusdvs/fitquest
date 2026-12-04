@@ -5,17 +5,12 @@ import type { WorkoutApi } from '../../entities/workout'
 import { CreateExerciseDialog } from '../../features/create-exercise'
 import { SelectExercise } from '../../features/select-exercise'
 import { ApiError, type Exercise, type Workout } from '../../shared/api'
-import { localFields, offsetAtInstant, resolveLocalTime } from '../../shared/lib/workout-values'
+import { formatSetCount, localFields, offsetAtInstant, resolveLocalTime } from '../../shared/lib/workout-values'
 import { Button, ContentState, Dialog, Icon, IconButton, Notice, NumberField, Select, TextField } from '../../shared/ui'
 import { blankSet, initExercises, newExercise, replaceExercise, validateExercises, type DraftExercise, type Errors } from './model'
 import './styles.css'
 
 const dateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' })
-const setPlural = new Intl.PluralRules('ru')
-function formatSetCount(count: number) {
-  const plural = setPlural.select(count)
-  return `${count} ${plural === 'one' ? 'подход' : plural === 'few' ? 'подхода' : 'подходов'}`
-}
 
 type Props = {
   api: WorkoutApi
