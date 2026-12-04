@@ -372,12 +372,12 @@ export interface components {
         };
         CreateWorkoutInput: {
             startedAt: components["schemas"]["WorkoutInstant"];
-            /** @description Упражнения в порядке выполнения. */
+            /** @description Упражнения в порядке выполнения. Массив может быть пустым. */
             exercises: components["schemas"]["NewWorkoutExercise"][];
         };
         ReplaceWorkoutInput: {
             startedAt: components["schemas"]["WorkoutInstant"];
-            /** @description Упражнения в новом порядке выполнения. Переданные id должны быть уникальными. */
+            /** @description Упражнения в новом порядке выполнения. Пустой массив удаляет все упражнения, сохраняя тренировку. Переданные id должны быть уникальными. */
             exercises: components["schemas"]["ReplaceWorkoutExercise"][];
         };
         WorkoutExercise: {
@@ -392,6 +392,7 @@ export interface components {
         Workout: {
             id: components["schemas"]["Identifier"];
             startedAt: components["schemas"]["WorkoutInstant"];
+            /** @description Упражнения в порядке выполнения. Массив может быть пустым. */
             exercises: components["schemas"]["WorkoutExercise"][];
         };
         ExerciseHistoryEntry: {

@@ -84,6 +84,28 @@ function editRepetitions(value: string) {
 }
 
 describe('workout editor', () => {
+  it('creates an empty workout without relaxing date and time validation', async () => {
+    const emptyWorkout = { ...workout, startedAt: '2026-12-02T06:30:00Z', exercises: [] }
+    const { api, saved } = setup(undefined, { createWorkout: vi.fn().mockResolvedValue(emptyWorkout) })
+    expect(screen.getByText('Пока нет упражнений')).toBeTruthy()
+    expect(screen.getByText('Упражнения можно добавить сейчас или позже.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
+    field('Дата', '')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(api.createWorkout).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Дата').getAttribute('aria-invalid')).toBe('true')
+    field('Дата', '2026-12-02')
+    field('Время', '')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(api.createWorkout).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Время').getAttribute('aria-invalid')).toBe('true')
+    field('Время', '08:30')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledWith(emptyWorkout))
+    expect(api.createWorkout).toHaveBeenCalledExactlyOnceWith({ startedAt: emptyWorkout.startedAt, exercises: [] })
+    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
+  })
+
   it.each([
     { date: '2026-03-29', instant: '2026-03-29T01:30:00Z', overlap: false },
     { date: '2026-10-25', instant: '2026-10-25T01:30:00Z', overlap: true },
@@ -319,7 +341,7 @@ describe('workout editor', () => {
   })
 
   it('provides exercise context and keeps keyboard focus after removal', async () => {
-    setup(workout)
+    const { api, saved } = setup(workout)
     fireEvent.click(setButton())
     const dialog = within(screen.getByRole('dialog', { name: 'Подход №1' }))
     expect(dialog.getByText(exercise.name)).toBeTruthy()
@@ -327,8 +349,22 @@ describe('workout editor', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Добавить подход' })))
     fireEvent.click(screen.getByRole('button', { name: /Действия упражнения/ }))
     const remove = screen.getByRole('button', { name: 'Удалить упражнение' })
-    expect(remove.matches(':disabled')).toBe(true)
-    expect(screen.getByText('В тренировке должно остаться хотя бы одно упражнение.')).toBeTruthy()
+    expect(remove.matches(':disabled')).toBe(false)
+    fireEvent.click(remove)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Добавить упражнение' })))
+    await waitFor(() => expect(saved).toHaveBeenLastCalledWith({ ...workout, exercises: [] }))
+    expect(api.replaceWorkout).toHaveBeenLastCalledWith(workout.id, { startedAt: workout.startedAt, exercises: [] })
+    expect(screen.getByText('Пока нет упражнений')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: exercise.name })).toBeNull()
+    expect(api.deleteWorkout).not.toHaveBeenCalled()
+    await add(exercise.name)
+    await waitFor(() => expect(api.replaceWorkout).toHaveBeenLastCalledWith(workout.id, {
+      startedAt: workout.startedAt, exercises: [{ exerciseId: exercise.id, sets: [] }],
+    }))
+    await waitFor(() => expect(saved).toHaveBeenLastCalledWith({ ...workout, exercises: [
+      { ...workout.exercises[0], id: 'created-0', sets: [] },
+    ] }))
+    expect(screen.queryByText('Пока нет упражнений')).toBeNull()
   })
 
   it('preserves exact instant and historical id on unchanged time', async () => {

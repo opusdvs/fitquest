@@ -65,6 +65,40 @@ func TestReadWorkout(t *testing.T) {
 	}
 }
 
+func TestReadEmptyWorkout(t *testing.T) {
+	const instant = `"startedAt":"2026-10-25T03:30:00+02:00"`
+	for _, replacing := range []bool{false, true} {
+		read := func(body string) (workouts.Input, error) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/workouts", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			return readWorkout(httptest.NewRecorder(), req, replacing)
+		}
+		input, err := read("{" + instant + `,"exercises":[]}`)
+		if err != nil || input.Exercises == nil || len(input.Exercises) != 0 {
+			t.Fatalf("expected an empty exercise list, got %+v, %v", input, err)
+		}
+		for _, test := range []struct {
+			body  string
+			field string
+		}{
+			{body: "{" + instant + "}", field: "/exercises"},
+			{body: `{"exercises":[]}`, field: "/startedAt"},
+		} {
+			_, err := read(test.body)
+			var invalid workouts.Invalid
+			if !errors.As(err, &invalid) || invalid.Field != test.field {
+				t.Errorf("expected %s field error for %s, got %v", test.field, test.body, err)
+			}
+		}
+		for _, value := range []string{`null`, `{}`, `1`, `"[]"`} {
+			_, err := read("{" + instant + `,"exercises":` + value + "}")
+			if !errors.Is(err, errInvalidObject) {
+				t.Errorf("expected format error for exercises %s, got %v", value, err)
+			}
+		}
+	}
+}
+
 func TestWorkoutInteger(t *testing.T) {
 	for _, test := range []struct {
 		raw  string

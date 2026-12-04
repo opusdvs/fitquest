@@ -63,7 +63,7 @@ const getWorkout = `-- name: GetWorkout :many
 SELECT w.id, w.started_at, e.id AS workout_exercise_id, e.exercise_id, e.name, e.type,
        s.id AS set_id, s.repetitions, s.weight_grams, s.duration_seconds, s.distance_meters
 FROM workouts w
-JOIN workout_exercises e ON e.workout_id = w.id
+LEFT JOIN workout_exercises e ON e.workout_id = w.id
 LEFT JOIN workout_sets s ON s.workout_exercise_id = e.id
 WHERE w.id = $1 AND w.owner_id = $2
 ORDER BY e.position, s.position
@@ -79,8 +79,8 @@ type GetWorkoutRow struct {
 	StartedAt         pgtype.Timestamptz
 	WorkoutExerciseID pgtype.UUID
 	ExerciseID        pgtype.UUID
-	Name              string
-	Type              string
+	Name              pgtype.Text
+	Type              pgtype.Text
 	SetID             pgtype.UUID
 	Repetitions       pgtype.Int4
 	WeightGrams       pgtype.Int4

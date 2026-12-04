@@ -118,6 +118,45 @@ func TestContractExamples(t *testing.T) {
 	}
 }
 
+func TestEmptyWorkoutSchema(t *testing.T) {
+	doc := loadContract(t)
+	for _, name := range []string{"CreateWorkoutInput", "ReplaceWorkoutInput", "Workout"} {
+		t.Run(name, func(t *testing.T) {
+			schema := doc.Components.Schemas[name].Value
+			body := map[string]any{
+				"startedAt": "2026-11-30T20:15:00Z",
+				"exercises": []any{},
+			}
+			if name == "Workout" {
+				body["id"] = "38f6197a-d7a3-479c-b99b-e9ed0d7f0030"
+			}
+			validate := func() error {
+				return schema.VisitJSON(body, openapi3.EnableJSONSchema2020())
+			}
+			if err := validate(); err != nil {
+				t.Fatalf("empty workout rejected: %v", err)
+			}
+			delete(body, "exercises")
+			if err := validate(); err == nil {
+				t.Error("missing exercises accepted")
+			}
+			body["exercises"] = nil
+			if err := validate(); err == nil {
+				t.Error("null exercises accepted")
+			}
+			body["exercises"] = map[string]any{}
+			if err := validate(); err == nil {
+				t.Error("non-array exercises accepted")
+			}
+			body["exercises"] = []any{}
+			delete(body, "startedAt")
+			if err := validate(); err == nil {
+				t.Error("missing start time accepted")
+			}
+		})
+	}
+}
+
 func TestContractExamplesRejectInvalidValues(t *testing.T) {
 	cases := map[string]func(*openapi3.T){
 		"request": func(doc *openapi3.T) {

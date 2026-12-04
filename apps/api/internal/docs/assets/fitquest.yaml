@@ -781,8 +781,7 @@ components:
           $ref: '#/components/schemas/WorkoutInstant'
         exercises:
           type: array
-          minItems: 1
-          description: Упражнения в порядке выполнения.
+          description: Упражнения в порядке выполнения. Массив может быть пустым.
           items:
             $ref: '#/components/schemas/NewWorkoutExercise'
     ReplaceWorkoutInput:
@@ -794,8 +793,7 @@ components:
           $ref: '#/components/schemas/WorkoutInstant'
         exercises:
           type: array
-          minItems: 1
-          description: Упражнения в новом порядке выполнения. Переданные id должны быть уникальными.
+          description: Упражнения в новом порядке выполнения. Пустой массив удаляет все упражнения, сохраняя тренировку. Переданные id должны быть уникальными.
           items:
             $ref: '#/components/schemas/ReplaceWorkoutExercise'
     WorkoutExercise:
@@ -824,7 +822,7 @@ components:
           $ref: '#/components/schemas/WorkoutInstant'
         exercises:
           type: array
-          minItems: 1
+          description: Упражнения в порядке выполнения. Массив может быть пустым.
           items:
             $ref: '#/components/schemas/WorkoutExercise'
     ExerciseHistoryEntry:

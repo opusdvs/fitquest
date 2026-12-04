@@ -89,7 +89,6 @@ export function validateSet(type: Exercise['type'], set: SetInput) {
 }
 
 export function validateExercises(items: DraftExercise[], errors: Errors): ReplaceWorkoutInput['exercises'] {
-  if (!items.length) errors.exercises = 'Добавьте хотя бы одно упражнение.'
   return items.map((item, ei) => {
     const sets = item.sets.map((set, si) => {
       const result = validateSet(item.type, set)

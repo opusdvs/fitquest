@@ -206,9 +206,6 @@ func validate(input Input, replacing bool) error {
 	if year < 1 || year > 9999 {
 		return Invalid{Field: "/startedAt", Message: "Укажите дату в пределах допустимых лет."}
 	}
-	if len(input.Exercises) == 0 {
-		return Invalid{Field: "/exercises", Message: "Добавьте хотя бы одно упражнение."}
-	}
 	seen := make(map[uuid.UUID]struct{}, len(input.Exercises))
 	for exerciseIndex, exercise := range input.Exercises {
 		path := fmt.Sprintf("/exercises/%d", exerciseIndex)

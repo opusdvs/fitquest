@@ -128,6 +128,128 @@ func TestIncompleteWorkoutSetsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestEmptyWorkoutLifecycleAndIsolation(t *testing.T) {
+	e := setup(t)
+	owner := e.register(t, "empty-workout-owner@example.test")
+	other := e.register(t, "empty-workout-other@example.test")
+	session, _ := e.login(t, string(owner.Email), nil)
+	otherSession, _ := e.login(t, string(other.Email), nil)
+	token, otherToken := session.AccessToken, otherSession.AccessToken
+	exercise := workoutExerciseForm(strengthExerciseID, strengthSet)
+	previous := createTestWorkout(t, e, token, workoutForm("2026-11-30T10:00:00Z", exercise))
+	empty := workoutForm(workoutTime)
+	created := createTestWorkout(t, e, token, empty)
+	path := "/workouts/" + created.Id.String()
+	if created.Exercises == nil || len(created.Exercises) != 0 {
+		t.Fatalf("expected an empty exercise list, got %+v", created)
+	}
+	if got := created.StartedAt.Format(time.RFC3339Nano); got != "2026-11-30T20:15:00.123456Z" {
+		t.Fatalf("unexpected start time %s", got)
+	}
+
+	assertStored := func(want api.Workout) {
+		t.Helper()
+		if got := getTestWorkout(t, e, token, path); !reflect.DeepEqual(got, want) {
+			t.Fatalf("unexpected stored workout: %+v, want %+v", got, want)
+		}
+	}
+	assertListed := func() {
+		t.Helper()
+		history := getWorkoutHistory(t, e, token, "")
+		want := []api.WorkoutSummary{
+			{Id: created.Id, StartedAt: created.StartedAt},
+			{Id: previous.Id, StartedAt: previous.StartedAt},
+		}
+		if !reflect.DeepEqual(history.Items, want) {
+			t.Fatalf("unexpected workout history: %+v", history)
+		}
+		assertCalendarDay(t, getCalendar(t, e, token, "2026-11"), "2026-11-30", previous.Id, created.Id)
+	}
+	assertExerciseHistory := func(want ...uuid.UUID) {
+		t.Helper()
+		req := catalogRequest("GET", "/exercises/"+strengthExerciseID+"/history", token, "")
+		page := readBody[api.ExerciseHistory](t, expectValidWorkoutRequest(t, e, req, 200))
+		ids := make([]uuid.UUID, 0, len(page.Items))
+		for _, item := range page.Items {
+			ids = append(ids, item.WorkoutId)
+		}
+		if !slices.Equal(ids, want) {
+			t.Fatalf("unexpected exercise history: %+v, want %v", page, want)
+		}
+	}
+	replace := func(body string) api.Workout {
+		t.Helper()
+		req := catalogRequest("PATCH", path, token, body)
+		got := readBody[api.Workout](t, expectValidWorkoutRequest(t, e, req, 200))
+		if got.Id != created.Id || !got.StartedAt.Equal(created.StartedAt) {
+			t.Fatalf("workout identity or start time changed: %+v", got)
+		}
+		return got
+	}
+
+	assertStored(created)
+	assertListed()
+	assertExerciseHistory(previous.Id)
+	e.expect(t, catalogRequest("GET", path, otherToken, ""), 404, api.ErrorCodeNotFound)
+	e.expect(t, catalogRequest("PATCH", path, otherToken, empty), 404, api.ErrorCodeNotFound)
+	e.expect(t, catalogRequest("DELETE", path, otherToken, ""), 404, api.ErrorCodeNotFound)
+	if got := getWorkoutHistory(t, e, otherToken, ""); len(got.Items) != 0 {
+		t.Fatalf("another owner's empty workout in history: %+v", got)
+	}
+	if got := getCalendar(t, e, otherToken, "2026-11"); len(got.Days) != 0 {
+		t.Fatalf("another owner's empty workout in calendar: %+v", got)
+	}
+
+	populated := workoutForm(workoutTime, exercise)
+	added := replace(populated)
+	if len(added.Exercises) != 1 || len(added.Exercises[0].Sets) != 1 {
+		t.Fatalf("exercise not added: %+v", added)
+	}
+	assertStored(added)
+	assertExerciseHistory(created.Id, previous.Id)
+
+	// Invalid requests cannot silently clear the workout.
+	for _, body := range []string{
+		`{"startedAt":"2026-11-30T20:15:00Z"}`,
+		`{"exercises":[]}`,
+	} {
+		e.expect(t, catalogRequest("PATCH", path, token, body), 422, api.ErrorCodeValidationFailed)
+	}
+	for _, value := range []string{"null", "{}", "1"} {
+		body := strings.Replace(empty, "[]", value, 1)
+		e.expect(t, catalogRequest("PATCH", path, token, body), 400, api.ErrorCodeBadRequest)
+		e.expect(t, catalogRequest("POST", "/workouts", token, body), 400, api.ErrorCodeBadRequest)
+	}
+	assertStored(added)
+
+	if cleared := replace(empty); !reflect.DeepEqual(cleared, created) {
+		t.Fatalf("empty workout changed: %+v", cleared)
+	}
+	assertWorkoutChildrenDeleted(t, e, added.Exercises[0].Id)
+	assertStored(created)
+	assertListed()
+	assertExerciseHistory(previous.Id)
+
+	readded := replace(populated)
+	if len(readded.Exercises) != 1 || readded.Exercises[0].Id == added.Exercises[0].Id {
+		t.Fatalf("exercise not recreated: %+v", readded)
+	}
+	assertStored(readded)
+	assertExerciseHistory(created.Id, previous.Id)
+	replace(empty)
+	assertWorkoutChildrenDeleted(t, e, readded.Exercises[0].Id)
+	expectValidWorkoutRequest(t, e, catalogRequest("DELETE", path, token, ""), 204)
+	e.expect(t, catalogRequest("GET", path, token, ""), 404, api.ErrorCodeNotFound)
+	if history := getWorkoutHistory(t, e, token, ""); len(history.Items) != 1 || history.Items[0].Id != previous.Id {
+		t.Fatalf("unexpected history after deletion: %+v", history)
+	}
+	assertCalendarDay(t, getCalendar(t, e, token, "2026-11"), "2026-11-30", previous.Id)
+	assertExerciseHistory(previous.Id)
+	if got := getTestWorkout(t, e, token, "/workouts/"+previous.Id.String()); !reflect.DeepEqual(got, previous) {
+		t.Fatalf("previous workout changed: %+v", got)
+	}
+}
+
 func TestWorkoutLifecycleAndIsolation(t *testing.T) {
 	e := setup(t)
 	owner := e.register(t, "workout-owner@example.test")
@@ -273,7 +395,8 @@ func TestWorkoutHTTPValidation(t *testing.T) {
 		body  string
 		field string
 	}{
-		{workoutForm(workoutTime), "/exercises"},
+		{`{"startedAt":"2026-11-30T20:15:00Z"}`, "/exercises"},
+		{`{"exercises":[]}`, "/startedAt"},
 		{workoutForm(workoutTime, fmt.Sprintf(`{"exerciseId":%q}`, strengthExerciseID)), "/exercises/0/sets"},
 		{workoutForm(workoutTime, workoutExerciseForm(strengthExerciseID, `{"type":"strength","repetitions":0,"weightGrams":1}`)), "/exercises/0/sets/0/repetitions"},
 		{workoutForm(workoutTime, workoutExerciseForm(strengthExerciseID, `{"type":"strength","weightGrams":-1}`)), "/exercises/0/sets/0/weightGrams"},

@@ -300,7 +300,7 @@ func checkContractRejections(
 			status:  400, code: api.ErrorCodeBadRequest,
 		},
 		{
-			request: contractRequest{method: "POST", path: "/workouts", body: workoutForm(workoutTime)},
+			request: contractRequest{method: "POST", path: "/workouts", body: `{"startedAt":"2026-11-30T20:15:00Z"}`},
 			status:  422, code: api.ErrorCodeValidationFailed,
 		},
 		{
@@ -324,7 +324,7 @@ func checkContractRejections(
 			status:  400, code: api.ErrorCodeBadRequest,
 		},
 		{
-			request: contractRequest{method: "PATCH", path: workoutPath, body: workoutForm(workoutTime)},
+			request: contractRequest{method: "PATCH", path: workoutPath, body: `{"startedAt":"2026-11-30T20:15:00Z"}`},
 			status:  422, code: api.ErrorCodeValidationFailed,
 		},
 		{

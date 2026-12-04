@@ -8,6 +8,12 @@ const workout: Workout = { id: 'workout', startedAt: '2026-12-02T05:30:24.123456
 ] }
 
 describe('workout draft', () => {
+  it('round trips a workout without exercises', () => {
+    const errors = {}
+    expect(validateExercises(initExercises({ ...workout, exercises: [] }), errors)).toEqual([])
+    expect(errors).toEqual({})
+  })
+
   it('round trips ordered empty, partial and complete sets, preserving entry ids and zero values', () => {
     const errors = {}
     expect(validateExercises(initExercises(workout), errors)).toEqual(workout.exercises.map(({ id, exerciseId, sets }) => ({ id, exerciseId, sets })))

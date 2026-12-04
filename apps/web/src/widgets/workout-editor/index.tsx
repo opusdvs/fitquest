@@ -348,11 +348,10 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, initialDate
             </fieldset>
           </section>
           <h2>Упражнения</h2>
-          {items.length === 0 && <ContentState state="empty" title="Добавьте первое упражнение" message="Подходы можно добавить сейчас или позже." />}
-          {(errors.exercises || errors['/exercises']) && <Notice tone="error" role="alert" tabIndex={-1}>{errors.exercises || errors['/exercises']}</Notice>}
+          {items.length === 0 && <ContentState state="empty" title="Пока нет упражнений" message="Упражнения можно добавить сейчас или позже." />}
+          {errors['/exercises'] && <Notice tone="error" role="alert" tabIndex={-1}>{errors['/exercises']}</Notice>}
           {items.map((item, index) => (
             <ExerciseCard key={item.key} item={item} path={`/exercises/${index}`} errors={errors}
-              lastExercise={Boolean(workout && items.length === 1)}
               onSelectSet={set => setSelection({ exercise: item.key, set })}
               onReplace={() => openPicker(item.key)} onRemove={() => removeExercise(item, index)}
               history={{ api: exerciseApi, before: startedAt, excludeWorkoutId: workout?.id, timeZone,

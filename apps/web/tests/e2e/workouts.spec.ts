@@ -351,7 +351,7 @@ test('смена сессии в другой вкладке очищает че
   await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
   await newWorkout(page)
   await expect(page.getByRole('button', { name: /^Подход №/ })).toHaveCount(0)
-  await expect(page.getByText('Добавьте первое упражнение', { exact: true })).toBeVisible()
+  await expect(page.getByText('Пока нет упражнений', { exact: true })).toBeVisible()
 })
 
 test('сохраняет упражнения без подходов, пустые строки и частичные результаты', async ({ page }, info) => {
