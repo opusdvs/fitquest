@@ -65,7 +65,7 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWo
     { path: '/calendar', element: <h1>Календарь</h1> },
     { path: '/workouts/:workoutId', element: <WorkoutDetailsPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
     { path: '/workouts/:workoutId/edit', element: <WorkoutEditRedirect /> },
-  ], { initialEntries: [{ pathname: path, state }] })
+  ], { initialEntries: ['/calendar?month=2026-10&day=2026-10-25', { pathname: path, state }] })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
   return { api, client, router }
 }

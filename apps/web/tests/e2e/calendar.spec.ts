@@ -265,6 +265,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await expect(page).toHaveURL(new RegExp(`${selectedUrl.replace('?', '\\?')}$`))
     await expect(button(page, 'Создать тренировку')).toBeFocused()
     await expect(workouts(page)).toHaveCount(0)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/calendar\?month=2026-10$/)
+    await day(page, 25).click()
 
     await button(page, 'Создать тренировку').click()
     await button(page, 'Добавить упражнение').click()

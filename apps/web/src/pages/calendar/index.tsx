@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { calendarViewQueryKey, useCalendarMonth, type CalendarApi } from '../../entities/workout'
+import { calendarViewQueryKey, useCalendarMonth, type CalendarApi, type CalendarView } from '../../entities/workout'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
 import { Button, CalendarDay, CalendarMonthHeader, Card, ContentState, ListRow } from '../../shared/ui'
 import { adjacentMonth, dayTitle, firstMonth, lastMonth, monthTitle, monthWeeks, normalizeCalendarParams } from './model'
@@ -13,7 +13,6 @@ const weekdays = [
   ['Пт', 'Пятница'], ['Сб', 'Суббота'], ['Вс', 'Воскресенье'],
 ] as const
 const arrowOffsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
-type CalendarView = { search: string; workoutId?: string }
 
 type GridProps = {
   month: string

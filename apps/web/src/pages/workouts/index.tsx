@@ -1,12 +1,11 @@
-import { Temporal } from '@js-temporal/polyfill'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
-import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type WorkoutApi } from '../../entities/workout'
+import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type CalendarView, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
-import { localFields } from '../../shared/lib/workout-values'
+import { calendarDay, localFields } from '../../shared/lib/workout-values'
 import { Button, ContentState, Dialog, ListRow, Notice } from '../../shared/ui'
 import { WorkoutEditor } from '../../widgets/workout-editor'
 import { WorkoutSummary } from './workout-summary'
@@ -346,11 +345,7 @@ export function NewWorkoutPage({ api, exerciseApi, timeZone }: CatalogProps) {
   const location = useLocation()
   const back = returnFrom(location.state)
   const params = new URLSearchParams(back.split('?')[1])
-  const day = params.get('day') ?? ''
-  let initialDate: string | undefined
-  if (/^\d{4}-\d{2}-\d{2}$/.test(day) && day >= '0001-01-01' && day.slice(0, 7) === params.get('month')) {
-    try { initialDate = Temporal.PlainDate.from(day).toString() } catch { /* Ignore an invalid calendar date. */ }
-  }
+  const initialDate = calendarDay(params.get('day') ?? '', params.get('month'))
   function onSaved(workout: Workout) {
     cacheSavedWorkout(client, workout)
     let from = back
@@ -358,12 +353,12 @@ export function NewWorkoutPage({ api, exerciseApi, timeZone }: CatalogProps) {
       const { date } = localFields(workout.startedAt, timeZone)
       const search = new URLSearchParams({ month: date.slice(0, 7), day: date }).toString()
       from = `/calendar?${search}`
-      client.setQueryData(calendarViewQueryKey, { search, workoutId: workout.id })
+      client.setQueryData(calendarViewQueryKey, { search, workoutId: workout.id } satisfies CalendarView)
     }
     void navigate(`/workouts/${workout.id}`, { replace: true, state: { from } satisfies ReturnState })
   }
   return <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone={timeZone} initialDate={initialDate}
-    onSaved={onSaved} onCancel={() => void navigate(back, { replace: Boolean(initialDate) })} />
+    onSaved={onSaved} onCancel={() => { if (initialDate) void navigate(-1); else void navigate(back) }} />
 }
 
 export function WorkoutEditRedirect() {
