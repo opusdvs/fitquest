@@ -1,5 +1,14 @@
 import { Temporal } from '@js-temporal/polyfill'
 
+export function calendarDay(day: string, month: string | null): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < '0001-01-01' || day.slice(0, 7) !== month) return undefined
+  try {
+    return Temporal.PlainDate.from(day).toString()
+  } catch {
+    return undefined
+  }
+}
+
 export function integerValue(raw: string, min: number, max: number): number | undefined {
   if (!/^\d+$/.test(raw.trim())) return undefined
   const value = Number(raw.trim())

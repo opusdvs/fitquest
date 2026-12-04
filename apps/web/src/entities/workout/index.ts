@@ -13,6 +13,8 @@ export type CalendarApi = {
   getCalendarMonth: (month: string, signal?: AbortSignal) => Promise<CalendarMonth>
 }
 
+export type CalendarView = { search: string; workoutId?: string }
+
 export const historyViewQueryKey = ['workouts', 'history-view'] as const
 export const workoutHistoryQueryKey = ['workouts', 'history'] as const
 export const workoutDetailQueryKey = (id: string) => ['workouts', 'detail', id] as const

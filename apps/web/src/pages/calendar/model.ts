@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill'
+import { calendarDay } from '../../shared/lib/workout-values'
 
 export const firstMonth = '0001-01'
 export const lastMonth = '9999-12'
@@ -8,14 +9,7 @@ export function normalizeCalendarParams(params: URLSearchParams, today: Temporal
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) && rawMonth >= firstMonth
     ? rawMonth : today.toPlainYearMonth().toString()
   const rawDay = params.get('day') ?? ''
-  let day: string | undefined
-  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDay) && rawDay.startsWith(`${month}-`)) {
-    try {
-      day = Temporal.PlainDate.from(rawDay).toString()
-    } catch {
-      // Invalid dates must not be silently constrained to the end of the month.
-    }
-  }
+  const day = calendarDay(rawDay, month)
   const normalized = new URLSearchParams(params)
   normalized.set('month', month)
   if (day) normalized.set('day', day)

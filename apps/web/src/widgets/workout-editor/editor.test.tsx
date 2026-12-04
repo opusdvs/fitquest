@@ -17,9 +17,12 @@ beforeAll(() => {
     HTMLDialogElement.prototype.close = function () { this.open = false }
   }
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
-function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exerciseOverrides: Partial<ExerciseApi> = {}) {
+function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exerciseOverrides: Partial<ExerciseApi> = {}, initialDate?: string) {
   const api: WorkoutApi = {
     listWorkouts: vi.fn(async () => ({ items: [] })),
     getWorkout: vi.fn(async () => workout),
@@ -44,7 +47,7 @@ function setup(existing?: Workout, overrides: Partial<WorkoutApi> = {}, exercise
   const saved = vi.fn()
   const router = createMemoryRouter([
     { path: '/workouts', element: <h1>История</h1> },
-    { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} onSaved={value => { saved(value); if (!existing) void router.navigate('/workouts') }} onCancel={() => void router.navigate('/workouts')} /> },
+    { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} initialDate={initialDate} onSaved={value => { saved(value); if (!existing) void router.navigate('/workouts') }} onCancel={() => void router.navigate('/workouts')} /> },
   ], { initialEntries: ['/workouts', '/editor'] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
@@ -81,6 +84,24 @@ function editRepetitions(value: string) {
 }
 
 describe('workout editor', () => {
+  it.each([
+    { date: '2026-03-29', instant: '2026-03-29T01:30:00Z', overlap: false },
+    { date: '2026-10-25', instant: '2026-10-25T01:30:00Z', overlap: true },
+  ])('validates prefilled local time on a DST transition ($date)', async ({ date, instant, overlap }) => {
+    vi.setSystemTime(new Date('2026-12-03T01:30:00Z'))
+    const { api, saved } = setup(undefined, {}, {}, date)
+    await add(exercise.name)
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(api.createWorkout).not.toHaveBeenCalled()
+    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe(date)
+    expect((screen.getByLabelText('Время') as HTMLInputElement).value).toBe('03:30')
+    if (overlap) field('Смещение UTC', '+02:00')
+    else field('Время', '04:30')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+    expect(api.createWorkout).toHaveBeenCalledWith({ startedAt: instant, exercises: [{ exerciseId: exercise.id, sets: [] }] })
+  })
+
   it('adds an empty set and shows placeholders until values are provided', async () => {
     setup(workout)
     expect(setButton().textContent).toContain('10 кг')

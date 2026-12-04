@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
 import { calendarQueryKey, workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
-import { WorkoutEditRedirect, WorkoutDetailsPage, WorkoutHistoryPage } from '.'
+import { NewWorkoutPage, WorkoutEditRedirect, WorkoutDetailsPage, WorkoutHistoryPage } from '.'
 
 const first = '00000000-0000-0000-0000-000000000001'
 const second = '00000000-0000-0000-0000-000000000002'
@@ -35,10 +35,11 @@ beforeAll(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
-function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWorkout?: Workout) {
+function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWorkout?: Workout, state?: unknown) {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   let items = [{ id: first, startedAt: workout.startedAt }, { id: second, startedAt: '2026-11-20T07:00:00Z' }]
   const api: WorkoutApi = {
@@ -60,12 +61,39 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWo
   }
   const router = createMemoryRouter([
     { path: '/workouts', element: <WorkoutHistoryPage api={api} timeZone="Europe/Moscow" /> },
+    { path: '/workouts/new', element: <NewWorkoutPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
+    { path: '/calendar', element: <h1>Календарь</h1> },
     { path: '/workouts/:workoutId', element: <WorkoutDetailsPage api={api} exerciseApi={exerciseApi} timeZone="Europe/Moscow" /> },
     { path: '/workouts/:workoutId/edit', element: <WorkoutEditRedirect /> },
-  ], { initialEntries: [path] })
+  ], { initialEntries: ['/calendar?month=2026-10&day=2026-10-25', { pathname: path, state }] })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
   return { api, client, router }
 }
+
+describe('creation from calendar', () => {
+  const from = '/calendar?month=2026-10&day=2026-10-25'
+
+  it('prefills the selected date and profile-local time and returns on cancellation', async () => {
+    vi.setSystemTime(new Date('2026-12-02T21:30:00Z'))
+    const { api, router } = pages('/workouts/new', {}, undefined, { from })
+    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
+    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe('2026-10-25')
+    expect((screen.getByLabelText('Время') as HTMLInputElement).value).toBe('00:30')
+    fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2026-10-24' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Выйти без сохранения?' })).getByRole('button', { name: 'Выйти без сохранения' }))
+    expect(await screen.findByRole('heading', { name: 'Календарь' })).toBeTruthy()
+    expect(router.state.location.search).toBe('?month=2026-10&day=2026-10-25')
+    expect(api.createWorkout).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, { from: '/calendar?month=2026-02&day=2026-02-30' }, { from: 'https://example.test/calendar?month=2026-10&day=2026-10-25' }])('uses the normal initial date without valid calendar context (%j)', state => {
+    vi.setSystemTime(new Date('2026-12-02T21:30:00Z'))
+    pages('/workouts/new', {}, undefined, state)
+    fireEvent.click(screen.getByRole('button', { name: /^Начало тренировки/ }))
+    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe('2026-12-03')
+  })
+})
 
 describe('workout history', () => {
   it('keeps API ordering and loaded pages on return from details', async () => {
