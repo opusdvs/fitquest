@@ -78,7 +78,7 @@ export function CredentialPage({
     const validation: Issues = {}
 
     if (!email || email.length > 254 || emailInput.current?.validity.typeMismatch) {
-      validation.email = 'Укажите корректный адрес.'
+      validation.email = 'Проверьте адрес электронной почты.'
     }
     if (passwordLength < minimum || passwordLength > 128) {
       validation.password = passwordLength === 0
@@ -115,7 +115,7 @@ export function CredentialPage({
       }
 
       const emailError = error?.status === 409 && error.code === 'email_conflict'
-        ? 'Этот адрес уже используется.'
+        ? 'Этот адрес уже используется. Войдите или укажите другой адрес.'
         : fieldMessage(error, '/email')
       const passwordError = fieldMessage(error, '/password')
       const general = generalMessage(error, ['/email', '/password'])

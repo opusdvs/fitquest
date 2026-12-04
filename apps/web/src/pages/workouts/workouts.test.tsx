@@ -81,7 +81,7 @@ describe('workout history', () => {
       .mockResolvedValueOnce({ items: [{ id: second, startedAt: '2026-11-20T07:00:00Z' }] })
     pages('/workouts', { listWorkouts })
     fireEvent.click(await screen.findByRole('button', { name: 'Загрузить ещё' }))
-    await screen.findByText('Не удалось загрузить ещё тренировки')
+    await screen.findByText('Не удалось загрузить другие тренировки')
     expect(screen.getByText('23:00')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
     await screen.findByText('10:00')

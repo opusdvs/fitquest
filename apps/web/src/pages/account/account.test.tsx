@@ -33,7 +33,7 @@ describe('account forms', () => {
   it('shows an email conflict without discarding entered credentials', async () => {
     const { emailInput, passwordInput, button, submit } = credentials('register', vi.fn().mockRejectedValue({ status: 409, code: 'email_conflict', message: 'Conflict' }))
     fireEvent.click(button)
-    await screen.findByText('Этот адрес уже используется.')
+    await screen.findByText('Этот адрес уже используется. Войдите или укажите другой адрес.')
     expect(submit).toHaveBeenCalledWith({ email, password })
     expect(emailInput.value).toBe(email)
     expect(passwordInput.value).toBe(password)

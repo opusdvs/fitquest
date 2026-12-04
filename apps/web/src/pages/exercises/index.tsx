@@ -90,7 +90,7 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
         message="Попробуйте ещё раз." action={<Button tone="secondary" onClick={retry}>Повторить</Button>} />}
       {refreshing && <p role="status" className="exercise-catalog-status">Обновляем каталог…</p>}
       {hasData && !readingError && categories.length === 0 && (
-        <ContentState state="empty" title="Нет доступных категорий" message="Создание упражнения требует доступной категории." />
+        <ContentState state="empty" title="Нет доступных категорий" message="Без категории создать упражнение не получится." />
       )}
       {hasData && !readingError && categories.length > 0 && exercises.length === 0 && (
         <ContentState state="empty" title={categoryId ? 'В этой категории нет упражнений' : 'Нет упражнений'}

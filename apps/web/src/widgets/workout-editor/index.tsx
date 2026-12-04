@@ -132,7 +132,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     if (busy.current || picker !== undefined) return
     const next: Errors = {}
     const startedAt = originalTime ? initialInstant : choices.length === 1 ? choices[0].instant : choices.find(choice => choice.offset === effectiveOffset)?.instant
-    if (!startedAt) next['/startedAt'] = choices.length > 1 ? 'Выберите смещение для этого времени.' : 'Укажите допустимые дату и время. Это время может отсутствовать в выбранном часовом поясе.'
+    if (!startedAt) next['/startedAt'] = choices.length > 1 ? 'Выберите смещение для этого времени.' : 'Проверьте дату и время. Это время может не существовать в выбранном часовом поясе.'
     const exercises = validateExercises(items, next)
     setErrors(next)
     setMessage('')
