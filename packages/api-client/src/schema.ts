@@ -143,6 +143,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exercises/{exerciseId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Получить историю выполнения упражнения
+         * @description Возвращает тренировки текущего пользователя в порядке убывания времени начала и идентификатора. Каждая тренировка представлена один раз и содержит только выполнения указанного упражнения с результатами. Порядок выполнений и подходов сохранён. Полностью пустые подходы пропускаются, частичные значения и вес 0 кг сохраняются. При отсутствии результатов items пуст. Для поиска предыдущего выполнения передайте before, excludeWorkoutId при редактировании и limit=1.
+         */
+        get: operations["listExerciseHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workouts": {
         parameters: {
             query?: never;
@@ -374,6 +394,16 @@ export interface components {
             startedAt: components["schemas"]["WorkoutInstant"];
             exercises: components["schemas"]["WorkoutExercise"][];
         };
+        ExerciseHistoryEntry: {
+            workoutId: components["schemas"]["Identifier"];
+            startedAt: components["schemas"]["WorkoutInstant"];
+            exercises: components["schemas"]["WorkoutExercise"][];
+        };
+        ExerciseHistory: {
+            items: components["schemas"]["ExerciseHistoryEntry"][];
+            /** @description Курсор следующей страницы. Поле отсутствует в конце истории. */
+            nextCursor?: components["schemas"]["HistoryCursor"];
+        };
         WorkoutSummary: {
             id: components["schemas"]["Identifier"];
             startedAt: components["schemas"]["WorkoutInstant"];
@@ -525,6 +555,17 @@ export interface components {
                  *     }
                  */
                 "application/json": components["schemas"]["Exercise"];
+            };
+        };
+        /** @description Страница истории выполнения упражнения. */
+        ExerciseHistory: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                "Cache-Control": components["headers"]["NoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ExerciseHistory"];
             };
         };
         /** @description Страница истории тренировок. */
@@ -1152,6 +1193,34 @@ export interface operations {
             403: components["responses"]["OriginRejected"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listExerciseHistory: {
+        parameters: {
+            query?: {
+                /** @description Включать тренировки, начавшиеся с этого момента. */
+                from?: components["schemas"]["WorkoutInstant"];
+                /** @description Включать тренировки, начавшиеся строго раньше этого момента. */
+                before?: components["schemas"]["WorkoutInstant"];
+                /** @description Исключить указанную тренировку. */
+                excludeWorkoutId?: components["schemas"]["Identifier"];
+                /** @description Максимальное количество записей на странице. */
+                limit?: components["parameters"]["HistoryLimit"];
+                /** @description Непрозрачная строка nextCursor из предыдущего ответа истории. */
+                cursor?: components["parameters"]["HistoryCursor"];
+            };
+            header?: never;
+            path: {
+                exerciseId: components["schemas"]["Identifier"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExerciseHistory"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SessionRequired"];
             500: components["responses"]["InternalError"];
         };
     };

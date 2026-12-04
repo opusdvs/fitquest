@@ -1,7 +1,7 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { useExercises, useExerciseCategories, type ExerciseApi } from '../../entities/exercise'
+import { exerciseHistoryQueryKey, useExercises, useExerciseCategories, type ExerciseApi } from '../../entities/exercise'
 import { calendarQueryKey, historyViewQueryKey, useWorkout, useWorkoutHistory, workoutDetailQueryKey, workoutHistoryQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
@@ -45,11 +45,13 @@ function abortError(error: unknown): boolean {
 async function refreshLists(client: QueryClient) {
   await Promise.all([
     client.cancelQueries({ queryKey: workoutHistoryQueryKey }),
+    client.cancelQueries({ queryKey: exerciseHistoryQueryKey }),
     client.cancelQueries({ queryKey: calendarQueryKey }),
   ])
   client.removeQueries({ queryKey: historyViewQueryKey })
   await Promise.all([
     client.resetQueries({ queryKey: workoutHistoryQueryKey }),
+    client.resetQueries({ queryKey: exerciseHistoryQueryKey }),
     client.invalidateQueries({ queryKey: calendarQueryKey }),
   ])
 }

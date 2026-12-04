@@ -7,6 +7,7 @@ import { SelectExercise } from '../../features/select-exercise'
 import { ApiError, type Exercise, type Workout } from '../../shared/api'
 import { formatSetCount, localFields, offsetAtInstant, resolveLocalTime } from '../../shared/lib/workout-values'
 import { Button, ContentState, Dialog, Icon, IconButton, Notice, NumberField, Select, TextField } from '../../shared/ui'
+import { ExerciseHistoryPanel } from './exercise-history'
 import { AddSetDialog } from './add-set-dialog'
 import { type SetInput, initExercises, newExercise, replaceExercise, validateExercises, type DraftExercise, type Errors } from './model'
 import './styles.css'
@@ -83,6 +84,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   const originalOffset = offsetAtInstant(initialInstant, timeZone)
   const effectiveOffset = offset || (sameMinute ? originalOffset : '')
   const originalTime = unchanged || (sameMinute && effectiveOffset === originalOffset)
+
+  const startedAt = originalTime ? initialInstant : choices.length === 1 ? choices[0].instant : choices.find(choice => choice.offset === effectiveOffset)?.instant
 
   function changeItems(update: (current: DraftExercise[]) => DraftExercise[], clearPath?: string) {
     setDirty(true)
@@ -173,7 +176,6 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
     event.preventDefault()
     if (busy.current || picker !== undefined) return
     const next: Errors = {}
-    const startedAt = originalTime ? initialInstant : choices.length === 1 ? choices[0].instant : choices.find(choice => choice.offset === effectiveOffset)?.instant
     if (!startedAt) next['/startedAt'] = choices.length > 1 ? 'Выберите смещение для этого времени.' : 'Проверьте дату и время. Это время может не существовать в выбранном часовом поясе.'
     const exercises = validateExercises(items, next)
     setMessage('')
@@ -263,6 +265,9 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
                 <div className="workout-editor__body" id={`exercise-fields-${item.key}`} hidden={!expanded[item.key]}>
                   <p className="workout-editor__meta workout-editor__exercise-meta">{exerciseTypeLabels[item.type]}</p>
                   {errors[path] || errors[`${path}/exerciseId`] || errors[`${path}/id`] || errors[`${path}/sets`] ? <Notice tone="error" role="alert" tabIndex={-1}>{errors[path] || errors[`${path}/exerciseId`] || errors[`${path}/id`] || errors[`${path}/sets`]}</Notice> : null}
+                  {expanded[item.key] && <ExerciseHistoryPanel key={item.exerciseId} api={exerciseApi} item={item} before={startedAt}
+                    excludeWorkoutId={workout?.id} timeZone={timeZone}
+                    onCopy={sets => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets } : entry))} />}
                   {item.sets.map((set, si) => {
                     const base = `${path}/sets/${si}`
                     const change = (field: keyof typeof set, value: string, errorField: string) => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets: entry.sets.map(row => row.key === set.key ? { ...row, [field]: value } : row) } : entry), `${base}/${errorField}`)

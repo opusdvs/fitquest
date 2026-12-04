@@ -58,7 +58,20 @@ type Page struct {
 	Next  *Summary
 }
 
+type ExerciseHistoryFilter struct {
+	ExerciseID       uuid.UUID
+	From, Before     *time.Time
+	ExcludeWorkoutID *uuid.UUID
+	After            *Summary
+}
+
+type ExerciseHistoryPage struct {
+	Items []Workout
+	Next  *Summary
+}
+
 type Store interface {
+	ListExerciseHistory(context.Context, uuid.UUID, ExerciseHistoryFilter, int) ([]Workout, error)
 	Transact(context.Context, uuid.UUID, uuid.UUID, func(Tx) error) error
 	Get(context.Context, uuid.UUID, uuid.UUID) (Workout, error)
 	List(context.Context, uuid.UUID, *Summary, int) ([]Summary, error)
@@ -99,6 +112,25 @@ func (s Service) List(ctx context.Context, owner uuid.UUID, after *Summary, limi
 	}
 	next := items[limit-1]
 	return Page{Items: items[:limit], Next: &next}, nil
+}
+
+func (s Service) ExerciseHistory(
+	ctx context.Context,
+	owner uuid.UUID,
+	filter ExerciseHistoryFilter,
+	limit int,
+) (ExerciseHistoryPage, error) {
+	if limit < 1 || limit > 100 {
+		return ExerciseHistoryPage{}, Invalid{Field: "limit", Message: "Укажите размер страницы от 1 до 100."}
+	}
+	items, err := s.store.ListExerciseHistory(ctx, owner, filter, limit+1)
+	if err != nil {
+		return ExerciseHistoryPage{}, err
+	}
+	if len(items) <= limit {
+		return ExerciseHistoryPage{Items: items}, nil
+	}
+	return ExerciseHistoryPage{Items: items[:limit], Next: &items[limit-1].Summary}, nil
 }
 
 func (s Service) ListInRange(ctx context.Context, owner uuid.UUID, start, end time.Time) ([]Summary, error) {

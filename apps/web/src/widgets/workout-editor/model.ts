@@ -13,7 +13,7 @@ export function blankSet(): SetInput {
 export function newExercise(exercise: Exercise): DraftExercise {
   return { key: key(), exerciseId: exercise.id, name: exercise.name, type: exercise.type, sets: [] }
 }
-function draftSet(set: WorkoutSet): SetInput {
+export function draftSet(set: WorkoutSet): SetInput {
   const draft = blankSet()
   if (set.type === 'strength') {
     if (set.repetitions !== undefined) draft.repetitions = String(set.repetitions)

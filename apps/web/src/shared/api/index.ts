@@ -1,9 +1,12 @@
-import { createBrowserApiClient, type components } from '@fitquest/api-client'
+import { createBrowserApiClient, type components, type operations } from '@fitquest/api-client'
 
 export type Profile = components['schemas']['Profile']
 export type Credentials = components['schemas']['LoginInput']
 export type ExerciseCategory = components['schemas']['ExerciseCategory']
 export type Exercise = components['schemas']['Exercise']
+export type ExerciseHistory = components['schemas']['ExerciseHistory']
+export type ExerciseHistoryEntry = components['schemas']['ExerciseHistoryEntry']
+export type ExerciseHistoryQuery = NonNullable<operations['listExerciseHistory']['parameters']['query']>
 export type CreateExerciseInput = components['schemas']['CreateExerciseInput']
 
 export type Workout = components['schemas']['Workout']
@@ -71,6 +74,10 @@ export const exerciseApi = {
     send(client.GET('/exercises', {
       ...bearer(token, signal),
       params: { query: categoryId === undefined ? {} : { categoryId } },
+    }), 200),
+  listExerciseHistory: (exerciseId: string, query: ExerciseHistoryQuery, token: string, signal?: AbortSignal) =>
+    send(client.GET('/exercises/{exerciseId}/history', {
+      ...bearer(token, signal), params: { path: { exerciseId }, query },
     }), 200),
   createExercise: (body: CreateExerciseInput, token: string, signal?: AbortSignal) =>
     send(client.POST('/exercises', { ...bearer(token, signal), body }), 201),

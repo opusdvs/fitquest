@@ -205,6 +205,7 @@ func contractProtectedRequests(workoutPath, workoutBody string) []contractReques
 		{method: "PATCH", path: "/profile", body: `{"timeZone":"UTC"}`},
 		{method: "GET", path: "/exercise-categories", body: ""},
 		{method: "GET", path: "/exercises", body: ""},
+		{method: "GET", path: "/exercises/" + strengthExerciseID + "/history"},
 		{method: "POST", path: "/exercises", body: exerciseBody},
 		{method: "GET", path: "/workouts", body: ""},
 		{method: "POST", path: "/workouts", body: workoutBody},
@@ -285,6 +286,10 @@ func checkContractRejections(
 				body:   exerciseForm(uuid.NewString(), "Missing category", "strength"),
 			},
 			status: 404, code: api.ErrorCodeNotFound,
+		},
+		{
+			request: contractRequest{method: "GET", path: "/exercises/" + strengthExerciseID + "/history?from=invalid"},
+			status:  400, code: api.ErrorCodeBadRequest,
 		},
 		{
 			request: contractRequest{method: "GET", path: "/workouts?limit=0", body: ""},

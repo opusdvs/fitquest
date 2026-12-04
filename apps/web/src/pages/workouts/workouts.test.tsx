@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { ExerciseApi } from '../../entities/exercise'
+import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
 import { workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
 import { EditWorkoutPage, WorkoutDetailsPage, WorkoutHistoryPage } from '.'
@@ -47,6 +47,7 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}) {
   const exerciseApi: ExerciseApi = {
     listCategories: vi.fn(async () => []),
     listExercises: vi.fn(async () => []),
+    listExerciseHistory: vi.fn(async () => ({ items: [] })),
     createExercise: vi.fn(async body => ({ ...body, id: 'new', scope: 'personal' })),
   }
   const router = createMemoryRouter([
@@ -247,17 +248,21 @@ describe('workout details and deletion', () => {
 
   it('confirms deletion, removes cached detail, and resets history', async () => {
     const { api, client } = pages(`/workouts/${first}`)
+    const previousKey = [...exerciseHistoryQueryKey, workout.exercises[0].exerciseId, 'previous']
+    client.setQueryData(previousKey, { items: [workout] })
     await openDeleteConfirmation()
     let dialog = screen.getByRole('dialog')
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Отмена' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }))
     expect(api.deleteWorkout).not.toHaveBeenCalled()
+    expect(client.getQueryData(previousKey)).toBeDefined()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Дополнительные действия' }))
     await openDeleteConfirmation()
     dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
     await screen.findByText('Тренировка удалена')
     expect(api.deleteWorkout).toHaveBeenCalledTimes(1)
+    expect(client.getQueryData(previousKey)).toBeUndefined()
     expect(client.getQueryData(['workouts', 'detail', first])).toBeUndefined()
     await screen.findByText('10:00')
     expect(screen.queryByText('23:00')).toBeNull()
