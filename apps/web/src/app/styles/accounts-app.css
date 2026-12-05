@@ -4,17 +4,6 @@
   grid-template: auto 1fr / minmax(0, 1fr);
 }
 
-.account-brand {
-  display: grid;
-  place-items: center;
-  min-block-size: var(--fq-size-navigation-header);
-  padding-inline: var(--fq-space-page-default);
-  background: var(--fq-color-bg-surface);
-  font-size: var(--fq-type-brand-default-size);
-  line-height: var(--fq-type-brand-default-line-height);
-  font-weight: var(--fq-type-brand-default-weight);
-}
-
 .account-content,
 .account-private {
   inline-size: 100%;
@@ -50,8 +39,7 @@
 
 @media (width < 360px) {
   .account-content,
-  .account-private,
-  .account-brand {
+  .account-private {
     padding-inline: var(--fq-space-page-compact);
   }
 }

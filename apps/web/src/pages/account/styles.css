@@ -4,16 +4,6 @@
   grid-template: auto 1fr / minmax(0, 1fr);
 }
 
-.account-guest__brand {
-  display: grid;
-  place-items: center;
-  min-block-size: var(--fq-size-navigation-header);
-  background: var(--fq-color-bg-surface);
-  font-size: var(--fq-type-brand-default-size);
-  font-weight: var(--fq-type-brand-default-weight);
-  line-height: var(--fq-type-brand-default-line-height);
-}
-
 .account-credential {
   display: grid;
   place-items: center;

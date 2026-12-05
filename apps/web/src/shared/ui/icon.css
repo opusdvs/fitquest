@@ -99,3 +99,15 @@
 .fq-icon[data-icon='star-filled'] {
   --icon-image: url('../../../assets/icons/star-filled.svg');
 }
+
+.fq-icon[data-icon='sun'] {
+  --icon-image: url('../../../assets/icons/sun.svg');
+}
+
+.fq-icon[data-icon='moon'] {
+  --icon-image: url('../../../assets/icons/moon.svg');
+}
+
+.fq-icon[data-icon='monitor'] {
+  --icon-image: url('../../../assets/icons/monitor.svg');
+}

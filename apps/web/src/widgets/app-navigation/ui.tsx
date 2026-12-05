@@ -1,5 +1,5 @@
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from 'react'
-import { Icon, NavItem } from '../../shared/ui'
+import { Icon, NavItem, ThemeSwitcher } from '../../shared/ui'
 import './ui.css'
 
 const sections = [
@@ -16,6 +16,15 @@ type AppNavigationProps = {
   current?: NavigationSection
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void
   children: ReactNode
+}
+
+export function GuestHeader() {
+  return (
+    <header className="fq-guest-header">
+      <span className="fq-guest-header__brand">FitQuest</span>
+      <ThemeSwitcher />
+    </header>
+  )
 }
 
 export function AppNavigation({ links, current, children, onNavigate }: AppNavigationProps) {
@@ -90,9 +99,12 @@ export function AppNavigation({ links, current, children, onNavigate }: AppNavig
       <header className="fq-app-navigation__header" ref={header}>
         <div className="fq-app-navigation__header-inner">
           <span className="fq-app-navigation__brand">FitQuest</span>
-          <nav aria-label="Основная навигация">
-            <ul className="fq-app-navigation__top">{renderItems('top')}</ul>
-          </nav>
+          <div className="fq-app-navigation__header-actions">
+            <nav aria-label="Основная навигация">
+              <ul className="fq-app-navigation__top">{renderItems('top')}</ul>
+            </nav>
+            <ThemeSwitcher />
+          </div>
         </div>
       </header>
       {children}

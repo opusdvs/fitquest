@@ -19,7 +19,6 @@ import {
   TextField,
 } from '../shared/ui'
 import { AppNavigation } from '../widgets/app-navigation'
-import './styles/base.css'
 import './styles/design-system-preview.css'
 
 const months = [

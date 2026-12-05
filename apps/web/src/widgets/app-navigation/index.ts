@@ -1,1 +1,1 @@
-export { AppNavigation } from './ui'
+export { AppNavigation, GuestHeader } from './ui'

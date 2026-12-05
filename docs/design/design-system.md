@@ -4,7 +4,7 @@
 
 ## Тема и компоненты
 
-MVP использует один режим `Light`. Возможная дополнительная тема потребует собственного набора семантических значений и проверки контраста во всех применимых состояниях. Системные режимы повышенного контраста и уменьшенного движения учитываются при переносе интерфейса в веб.
+FQ-206 добавляет режим `Dark` к исходному `Light`. Системный режим выбирает один из этих режимов по настройке устройства. Геометрия, типографика и правила компонентов одинаковы в обеих темах. Системные режимы повышенного контраста и уменьшенного движения сохраняются.
 
 Базовый интерфейс строится на собственных компонентах React с нативным HTML. `button`, `input`, `select` и другие семантические элементы дают базовое клавиатурное поведение и позволяют сохранить размеры варианта B. Этот подход оставляет под контролем FitQuest плотность полей редактора, видимый фокус и подстановку токенов. Стилизованный UI-набор потребовал бы адаптации готовой темы и компонентов под эти правила. Для модального диалога и календаря команда FitQuest отвечает за управление фокусом и проверку клавиатурного сценария. [Архитектура frontend](../architecture/frontend.md)
 
@@ -18,52 +18,53 @@ MVP использует один режим `Light`. Возможная доп�
 
 ## Каталог токенов
 
-В коллекции `Semantic` роли цвета имеют тип `COLOR`, размеры и коэффициенты — `FLOAT`, гарнитура — `STRING`. В таблицах показаны алиасы и значения режима `Light`. CSS-имена выводятся из имён ролей по правилу выше.
+В коллекции `Semantic` роли цвета имеют тип `COLOR`, размеры и коэффициенты — `FLOAT`, гарнитура — `STRING`. В таблице цветов показаны алиасы и значения обоих режимов. Остальные токены одинаковы, кроме непрозрачности подложки диалога. CSS-имена выводятся из имён ролей по правилу выше.
 
 ### Цвет
 
-| Роль Figma | Алиас | Значение | Применение |
-| --- | --- | --- | --- |
-| `color/bg/page` | `palette/warm` | `#F8F7F2` | Фон страницы |
-| `color/bg/surface` | `palette/white` | `#FFFFFF` | Поверхность поля, карточки и диалога |
-| `color/text/primary` | `palette/ink` | `#17212E` | Основной текст |
-| `color/text/secondary` | `palette/muted` | `#526173` | Вторичный текст и подсказки |
-| `color/text/disabled` | `palette/muted` | `#526173` | Текст недоступного действия |
-| `color/border/control` | `palette/slate` | `#778397` | Видимый контур поля |
-| `color/border/surface` | `palette/sand` | `#E1DED1` | Декоративный контур поверхности |
-| `color/focus/ring` | `palette/teal` | `#0F766E` | Клавиатурный фокус |
-| `color/action/primary/bg/default` | `palette/teal` | `#0F766E` | Основное действие |
-| `color/action/primary/bg/hover` | `palette/teal-hover` | `#115E59` | Наведение на основное действие |
-| `color/action/primary/bg/active` | `palette/teal-active` | `#134E4A` | Нажатие на основное действие |
-| `color/action/primary/text` | `palette/white` | `#FFFFFF` | Подпись основного действия |
-| `color/action/secondary/bg/default` | `palette/white` | `#FFFFFF` | Вторичное действие |
-| `color/action/secondary/bg/hover` | `palette/mint` | `#E5F5EF` | Наведение на вторичное действие |
-| `color/action/secondary/bg/active` | `palette/sage` | `#DDEEE8` | Нажатие на вторичное действие |
-| `color/action/secondary/text` | `palette/teal` | `#0F766E` | Подпись вторичного и текстового действий |
-| `color/action/secondary/border` | `palette/teal` | `#0F766E` | Контур вторичного действия |
-| `color/action/destructive/bg/default` | `palette/red` | `#B42318` | Действие удаления |
-| `color/action/destructive/bg/hover` | `palette/red-hover` | `#912018` | Наведение на действие удаления |
-| `color/action/destructive/bg/active` | `palette/red-active` | `#751A14` | Нажатие на действие удаления |
-| `color/action/destructive/text` | `palette/white` | `#FFFFFF` | Подпись действия удаления |
-| `color/action/disabled/bg` | `palette/mist` | `#E5E8E8` | Фон недоступного действия |
-| `color/action/loading/bg` | `palette/mist` | `#E5E8E8` | Фон действия во время запроса |
-| `color/action/loading/text` | `palette/muted` | `#526173` | Текст действия во время запроса |
-| `color/status/error/text` | `palette/red` | `#B42318` | Сообщение об ошибке |
-| `color/status/error/border` | `palette/red` | `#B42318` | Контур поля с ошибкой |
-| `color/status/error/bg` | `palette/blush` | `#FFF6F4` | Подложка ошибки |
-| `color/status/success/text` | `palette/green` | `#166534` | Сообщение об успехе |
-| `color/status/success/bg` | `palette/green-tint` | `#EDF7EF` | Подложка успеха |
-| `color/nav/current/bg` | `palette/mint` | `#E5F5EF` | Подложка текущего раздела |
-| `color/nav/current/text` | `palette/teal` | `#0F766E` | Текст текущего раздела |
-| `color/calendar/selected/bg` | `palette/teal` | `#0F766E` | Заливка выбранного дня |
-| `color/calendar/selected/text` | `palette/white` | `#FFFFFF` | Число, точка записи и внутренний контур текущего дня на выбранной ячейке |
-| `color/calendar/today/border` | `palette/teal` | `#0F766E` | Контур текущего дня на светлой ячейке |
-| `color/calendar/record/dot` | `palette/teal` | `#0F766E` | Точка записи на светлой ячейке календаря |
-| `color/icon/default` | `palette/muted` | `#526173` | Контурная иконка на светлой поверхности |
-| `color/icon/on-accent` | `palette/white` | `#FFFFFF` | Иконка на акцентной заливке |
-| `color/icon/error` | `palette/red` | `#B42318` | Графический признак ошибки |
-| `color/icon/success` | `palette/green` | `#166534` | Графический признак успеха |
-| `color/overlay/scrim` | `palette/ink` | `#17212E` | Цвет подложки модального диалога |
+| Роль Figma | Алиас Light | Light | Алиас Dark | Dark | Применение |
+| --- | --- | --- | --- | --- | --- |
+| `color/bg/page` | `palette/warm` | `#F8F7F2` | `palette/dark-101211` | `#101211` | Фон страницы |
+| `color/bg/accent-subtle` | `palette/mint` | `#E5F5EF` | `palette/dark-263d35` | `#263D35` | Акцентная подложка сводки и номера упражнения |
+| `color/bg/surface` | `palette/white` | `#FFFFFF` | `palette/dark-202321` | `#202321` | Поверхность поля, карточки и диалога |
+| `color/text/primary` | `palette/ink` | `#17212E` | `palette/dark-f1f3f2` | `#F1F3F2` | Основной текст |
+| `color/text/secondary` | `palette/muted` | `#526173` | `palette/dark-c2c8c5` | `#C2C8C5` | Вторичный текст и подсказки |
+| `color/text/disabled` | `palette/muted` | `#526173` | `palette/dark-c2c8c5` | `#C2C8C5` | Текст недоступного действия |
+| `color/border/control` | `palette/slate` | `#778397` | `palette/dark-839a90` | `#839A90` | Видимый контур поля |
+| `color/border/surface` | `palette/sand` | `#E1DED1` | `palette/dark-697570` | `#697570` | Декоративный контур поверхности |
+| `color/focus/ring` | `palette/teal` | `#0F766E` | `palette/dark-91e6cd` | `#91E6CD` | Клавиатурный фокус |
+| `color/action/primary/bg/default` | `palette/teal` | `#0F766E` | `palette/dark-75d7b8` | `#75D7B8` | Основное действие |
+| `color/action/primary/bg/hover` | `palette/teal-hover` | `#115E59` | `palette/dark-95e4cd` | `#95E4CD` | Наведение на основное действие |
+| `color/action/primary/bg/active` | `palette/teal-active` | `#134E4A` | `palette/dark-5bc4a7` | `#5BC4A7` | Нажатие на основное действие |
+| `color/action/primary/text` | `palette/white` | `#FFFFFF` | `palette/dark-10251e` | `#10251E` | Подпись основного действия |
+| `color/action/secondary/bg/default` | `palette/white` | `#FFFFFF` | `palette/dark-202321` | `#202321` | Вторичное действие |
+| `color/action/secondary/bg/hover` | `palette/mint` | `#E5F5EF` | `palette/dark-263d35` | `#263D35` | Наведение на вторичное действие |
+| `color/action/secondary/bg/active` | `palette/sage` | `#DDEEE8` | `palette/dark-304c42` | `#304C42` | Нажатие на вторичное действие |
+| `color/action/secondary/text` | `palette/teal` | `#0F766E` | `palette/dark-95e4cd` | `#95E4CD` | Подпись вторичного и текстового действий |
+| `color/action/secondary/border` | `palette/teal` | `#0F766E` | `palette/dark-75d7b8` | `#75D7B8` | Контур вторичного действия |
+| `color/action/destructive/bg/default` | `palette/red` | `#B42318` | `palette/dark-ffb4a9` | `#FFB4A9` | Действие удаления |
+| `color/action/destructive/bg/hover` | `palette/red-hover` | `#912018` | `palette/dark-ffcac0` | `#FFCAC0` | Наведение на действие удаления |
+| `color/action/destructive/bg/active` | `palette/red-active` | `#751A14` | `palette/dark-fa9b8e` | `#FA9B8E` | Нажатие на действие удаления |
+| `color/action/destructive/text` | `palette/white` | `#FFFFFF` | `palette/dark-3a100d` | `#3A100D` | Подпись действия удаления |
+| `color/action/disabled/bg` | `palette/mist` | `#E5E8E8` | `palette/dark-34443d` | `#34443D` | Фон недоступного действия |
+| `color/action/loading/bg` | `palette/mist` | `#E5E8E8` | `palette/dark-34443d` | `#34443D` | Фон действия во время запроса |
+| `color/action/loading/text` | `palette/muted` | `#526173` | `palette/dark-c2c8c5` | `#C2C8C5` | Текст действия во время запроса |
+| `color/status/error/text` | `palette/red` | `#B42318` | `palette/dark-ffb4a9` | `#FFB4A9` | Сообщение об ошибке |
+| `color/status/error/border` | `palette/red` | `#B42318` | `palette/dark-ffb4a9` | `#FFB4A9` | Контур поля с ошибкой |
+| `color/status/error/bg` | `palette/blush` | `#FFF6F4` | `palette/dark-412420` | `#412420` | Подложка ошибки |
+| `color/status/success/text` | `palette/green` | `#166534` | `palette/dark-a7e7b6` | `#A7E7B6` | Сообщение об успехе |
+| `color/status/success/bg` | `palette/green-tint` | `#EDF7EF` | `palette/dark-233a2b` | `#233A2B` | Подложка успеха |
+| `color/nav/current/bg` | `palette/mint` | `#E5F5EF` | `palette/dark-263d35` | `#263D35` | Подложка текущего раздела |
+| `color/nav/current/text` | `palette/teal` | `#0F766E` | `palette/dark-95e4cd` | `#95E4CD` | Текст текущего раздела |
+| `color/calendar/selected/bg` | `palette/teal` | `#0F766E` | `palette/dark-75d7b8` | `#75D7B8` | Заливка выбранного дня |
+| `color/calendar/selected/text` | `palette/white` | `#FFFFFF` | `palette/dark-10251e` | `#10251E` | Число, точка записи и внутренний контур текущего дня на выбранной ячейке |
+| `color/calendar/today/border` | `palette/teal` | `#0F766E` | `palette/dark-75d7b8` | `#75D7B8` | Контур текущего дня на невыбранной ячейке |
+| `color/calendar/record/dot` | `palette/teal` | `#0F766E` | `palette/dark-75d7b8` | `#75D7B8` | Точка записи на невыбранной ячейке календаря |
+| `color/icon/default` | `palette/muted` | `#526173` | `palette/dark-c2c8c5` | `#C2C8C5` | Контурная иконка на обычной поверхности |
+| `color/icon/on-accent` | `palette/white` | `#FFFFFF` | `palette/dark-10251e` | `#10251E` | Иконка на акцентной заливке |
+| `color/icon/error` | `palette/red` | `#B42318` | `palette/dark-ffb4a9` | `#FFB4A9` | Графический признак ошибки |
+| `color/icon/success` | `palette/green` | `#166534` | `palette/dark-a7e7b6` | `#A7E7B6` | Графический признак успеха |
+| `color/overlay/scrim` | `palette/ink` | `#17212E` | `palette/dark-000000` | `#000000` | Цвет подложки модального диалога |
 
 ### Типографика
 
@@ -86,7 +87,7 @@ MVP использует один режим `Light`. Возможная доп�
 
 ### Отступы, размеры, радиусы, границы и контрольные точки
 
-Размеры в таблице указаны в px. `elevation/none/opacity` и `overlay/scrim/opacity` — безразмерные коэффициенты. Обычные поверхности используют контур вместо визуального подъёма. Стилю `Elevation/None` соответствует `--fq-elevation-none: none` для `box-shadow`. Подложка диалога сочетает `color/overlay/scrim` и `overlay/scrim/opacity`.
+Размеры в таблице указаны в px. `elevation/none/opacity` и `overlay/scrim/opacity` — безразмерные коэффициенты. Обычные поверхности используют контур вместо визуального подъёма. Стилю `Elevation/None` соответствует `--fq-elevation-none: none` для `box-shadow`. Подложка диалога сочетает `color/overlay/scrim` и `overlay/scrim/opacity`: 0,26 в Light (алиас `number/0-26`), 0,6 в Dark (алиас `number/0-6`).
 
 | Роль Figma | Алиас | Значение | Применение |
 | --- | --- | --- | --- |
@@ -195,4 +196,16 @@ Inter Variable 4.1 хранится локально в WOFF2 с лицензи�
 
 В истории и каталоге интервалы между мобильными строками составляют 8 px, между строками таблицы каталога — 4 px. Карточки упражнений расположены на странице сохранённой тренировки. Высота строки зависит от длины названия и размера текста. Для кнопок выбора и добавления подхода действует минимальная область нажатия 44 × 44 CSS px. [Макеты компактного редактора](screens.md#компактный-редактор-fq-209)
 
-Сводка и номера упражнений используют роль `--fq-color-bg-accent-subtle`. Её светлое значение взято из палитры Mint. Страница просмотра тренировки использует семантические цветовые токены и учитывает системный режим через `prefers-color-scheme`. Тёмные значения применяются к странице, навигации и диалогу, пока открыт этот маршрут. [Палитра страницы](../../apps/web/src/app/styles/workout-detail-theme.css)
+Сводка и номера упражнений используют роль `--fq-color-bg-accent-subtle`.
+
+## FQ-206. Выбор темы
+
+Выбор находится в шапке гостевых и авторизованных экранов. Кнопка показывает иконку солнца, луны или монитора и имеет доступное имя с текущим режимом. Меню содержит три пункта: «Светлая», «Тёмная», «Системная». Выбранный пункт отмечен галочкой и состоянием `aria-checked`. Выбор применяется сразу, а Escape закрывает меню и возвращает фокус к кнопке.
+
+Кнопка и пункты меню имеют минимальную высоту 44 CSS px. Меню ограничено шириной и доступной высотой экрана; при нехватке места оно прокручивается. Стрелки вверх и вниз перемещают фокус между пунктами, Home и End переходят к первому и последнему пункту, Enter и Space применяют выбор. Tab закрывает меню и продолжает обычный обход, нажатие вне меню закрывает его без изменения выбора.
+
+Тема хранится в браузере в `localStorage` под ключом `fitquest.theme`. По умолчанию используется системный режим. При явном выборе настройка устройства не меняет оформление. Выбор действует во всех вкладках и не зависит от аккаунта. Если хранилище недоступно, переключение работает в текущей вкладке, но выбор может не сохраниться после перезагрузки.
+
+Синхронный [скрипт инициализации](../../apps/web/public/theme-init.js) выставляет на корневом HTML-элементе `data-theme-mode` (предпочтение) и `data-theme` (разрешённый режим) до загрузки React. [Общие токены](../../apps/web/src/app/styles/tokens.css) определяют цвета и `color-scheme`. Компоненты используют семантические роли независимо от маршрута.
+
+В Figma коллекция Semantic содержит 117 переменных, включая 41 цветовую роль; Primitives содержит 78 примитивов. Исходные значения Light сохранены. Создан режим Dark и проверены алиасы обоих режимов. [Dark Foundations](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-786) · [ThemeSwitcher](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2565) · [Light](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2705) · [Dark](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2743).

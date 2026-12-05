@@ -1,5 +1,4 @@
 @import './tokens.css';
-@import './workout-detail-theme.css';
 
 @font-face {
   font-family: Inter;
@@ -10,7 +9,6 @@
 }
 
 :root {
-  color-scheme: light;
   color: var(--fq-color-text-primary);
   background: var(--fq-color-bg-page);
   font-family: var(--fq-type-font-family);

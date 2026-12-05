@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent } from 'react'
-import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { createBrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { profileQueryKey } from '../entities/profile'
 import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
@@ -13,7 +14,7 @@ import { accountApi, exerciseApi, workoutApi, type Profile } from '../shared/api
 import { createSessionController, type SessionTransport } from '../shared/api/session'
 import { createBrowserCoordination } from '../shared/api/session-coordination'
 import { Button, ContentState } from '../shared/ui'
-import { AppNavigation } from '../widgets/app-navigation'
+import { AppNavigation, GuestHeader } from '../widgets/app-navigation'
 import './styles/accounts-app.css'
 
 const navigation = {
@@ -136,7 +137,7 @@ type Snapshot = ReturnType<Runtime['session']['getSnapshot']>
 function PublicContent({ children }: { children: React.ReactNode }) {
   return (
     <div className="account-public">
-      <header className="account-brand">FitQuest</header>
+      <GuestHeader />
       <main className="account-content" id="main-content">{children}</main>
     </div>
   )
