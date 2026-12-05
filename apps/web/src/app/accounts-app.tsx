@@ -6,10 +6,10 @@ import { profileQueryKey } from '../entities/profile'
 import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
 import { CalendarPage } from '../pages/calendar'
-import { ExercisesPage } from '../pages/exercises'
+import { ExerciseDetailsPage, ExercisesPage } from '../pages/exercises'
 import { WorkoutHistoryPage, WorkoutDetailsPage, WorkoutEditRedirect } from '../pages/workouts'
 import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, type CalendarApi, type WorkoutApi } from '../entities/workout'
-import type { ExerciseApi } from '../entities/exercise'
+import { exerciseCatalogViewQueryKey, type ExerciseApi } from '../entities/exercise'
 import { accountApi, exerciseApi, workoutApi, type Profile } from '../shared/api'
 import { createSessionController, type SessionTransport } from '../shared/api/session'
 import { createBrowserCoordination } from '../shared/api/session-coordination'
@@ -33,6 +33,7 @@ export function createAccountsRuntime(
     // List return positions only live in this session's cache.
     client.setQueryDefaults(historyViewQueryKey, { gcTime: Infinity })
     client.setQueryDefaults(calendarViewQueryKey, { gcTime: Infinity })
+    client.setQueryDefaults(exerciseCatalogViewQueryKey, { gcTime: Infinity })
     return client
   }
   let queryClient = createQueryClient()
@@ -59,6 +60,8 @@ export function createAccountsRuntime(
       exerciseApi.listCategories(token, requestSignal), signal),
     listExercises: (filters, signal) => session.authorized((token, requestSignal) =>
       exerciseApi.listExercises(filters, token, requestSignal), signal),
+    getExerciseDetails: (exerciseId, signal) => session.authorized((token, requestSignal) =>
+      exerciseApi.getExerciseDetails(exerciseId, token, requestSignal), signal),
     listExerciseHistory: (exerciseId, query, signal) => session.authorized((token, requestSignal) =>
       exerciseApi.listExerciseHistory(exerciseId, query, token, requestSignal), signal),
     createExercise: (body) => session.authorized((token, signal) =>
@@ -156,6 +159,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
       : path === '/register' ? 'Регистрация'
       : path === '/profile' ? 'Профиль'
       : path === '/exercises' ? 'Упражнения'
+      : /^\/exercises\/[^/]+$/.test(path) ? 'Упражнение'
       : path === '/calendar' ? 'Календарь'
       : path === '/workouts' ? 'История'
       : /^\/workouts\/[^/]+$/.test(path) ? 'Тренировка'
@@ -217,7 +221,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
   }
 
   if (state === 'authenticated' && profile) {
-    const current = location.pathname.startsWith('/workouts/') ? 'history' : Object.entries(navigation).find(([, target]) => location.pathname === target)?.[0]
+    const current = location.pathname.startsWith('/workouts/') ? 'history' : location.pathname.startsWith('/exercises/') ? 'exercises' : Object.entries(navigation).find(([, target]) => location.pathname === target)?.[0]
     const section = current as keyof typeof navigation | undefined
     return (
       <>
@@ -247,6 +251,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
                 }
               />
               <Route path="/exercises" element={<ExercisesPage api={runtime.exercises} />} />
+              <Route path="/exercises/:exerciseId" element={<ExerciseDetailsPage api={runtime.exercises} workoutApi={runtime.workouts} timeZone={profile.timeZone} />} />
               <Route path="/calendar" element={<CalendarPage api={runtime.calendar} workoutApi={runtime.workouts} timeZone={profile.timeZone} />} />
               <Route path="/workouts" element={<WorkoutHistoryPage api={runtime.workouts} timeZone={profile.timeZone} />} />
               <Route path="/workouts/new" element={<Navigate to="/calendar" replace />} />
@@ -293,7 +298,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/profile" element={<Navigate to="/login" replace />} />
         <Route path="/workouts/*" element={<Navigate to="/login" replace />} />
-        <Route path="/exercises" element={<Navigate to="/login" replace />} />
+        <Route path="/exercises/*" element={<Navigate to="/login" replace />} />
         <Route path="/calendar" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<PublicContent><h1>Страница не найдена</h1><Link to="/login">Войти</Link></PublicContent>} />
     </Routes>

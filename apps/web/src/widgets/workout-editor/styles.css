@@ -121,21 +121,6 @@
   margin-block-start: calc(var(--fq-type-label-default-size) * var(--fq-type-label-default-line-height) + var(--fq-space-inline-label));
 }
 
-.exercise-history__entry {
-  display: grid;
-  gap: var(--fq-space-inline-tight);
-}
-.exercise-history__entry time { color: var(--fq-color-text-secondary); }
-.exercise-history__sets {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--fq-space-stack-standard);
-  row-gap: var(--fq-space-inline-tight);
-  padding: 0;
-  list-style-position: inside;
-}
-
 .exercise-card {
   border: 0;
   padding: var(--fq-space-inline-control) 0 0 var(--fq-space-inline-standard);
@@ -257,4 +242,23 @@
 
   .workout-editor .workout-editor__add-label { display: none; }
   .workout-editor .workout-editor__add-icon { display: inline-flex; }
+}
+
+.exercise-card__name {
+  inline-size: 100%;
+  min-inline-size: var(--fq-size-control-min);
+  background: transparent;
+  border: 0;
+  border-radius: var(--fq-radius-control);
+  padding: 0;
+  min-block-size: var(--fq-size-control-min);
+  text-align: start;
+  font: inherit;
+  color: var(--fq-color-action-secondary-text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.exercise-card__name:hover {
+  text-decoration: underline;
 }

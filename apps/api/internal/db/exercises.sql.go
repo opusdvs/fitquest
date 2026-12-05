@@ -53,6 +53,57 @@ func (q *Queries) AvailableExercise(ctx context.Context, arg AvailableExercisePa
 	return i, err
 }
 
+const availableExerciseDetails = `-- name: AvailableExerciseDetails :one
+SELECT e.id, e.category_id, e.name, e.type, e.owner_id, e.alternatives, e.equipment, e.movement_type, c.id, c.code, c.name, (f.exercise_id IS NOT NULL)::boolean AS favorite,
+       d.description, d.primary_muscles, d.secondary_muscles, d.technique, d.common_mistakes
+FROM exercises e
+JOIN exercise_categories c ON c.id = e.category_id
+LEFT JOIN exercise_details d ON d.exercise_id = e.id
+LEFT JOIN exercise_favorites f ON f.exercise_id = e.id AND f.account_id = $1
+WHERE e.id = $2 AND (e.owner_id IS NULL OR e.owner_id = $1)
+`
+
+type AvailableExerciseDetailsParams struct {
+	OwnerID    pgtype.UUID
+	ExerciseID pgtype.UUID
+}
+
+type AvailableExerciseDetailsRow struct {
+	Exercise         Exercise
+	ExerciseCategory ExerciseCategory
+	Favorite         bool
+	Description      pgtype.Text
+	PrimaryMuscles   []string
+	SecondaryMuscles []string
+	Technique        []string
+	CommonMistakes   []string
+}
+
+func (q *Queries) AvailableExerciseDetails(ctx context.Context, arg AvailableExerciseDetailsParams) (AvailableExerciseDetailsRow, error) {
+	row := q.db.QueryRow(ctx, availableExerciseDetails, arg.OwnerID, arg.ExerciseID)
+	var i AvailableExerciseDetailsRow
+	err := row.Scan(
+		&i.Exercise.ID,
+		&i.Exercise.CategoryID,
+		&i.Exercise.Name,
+		&i.Exercise.Type,
+		&i.Exercise.OwnerID,
+		&i.Exercise.Alternatives,
+		&i.Exercise.Equipment,
+		&i.Exercise.MovementType,
+		&i.ExerciseCategory.ID,
+		&i.ExerciseCategory.Code,
+		&i.ExerciseCategory.Name,
+		&i.Favorite,
+		&i.Description,
+		&i.PrimaryMuscles,
+		&i.SecondaryMuscles,
+		&i.Technique,
+		&i.CommonMistakes,
+	)
+	return i, err
+}
+
 const createPersonalExercise = `-- name: CreatePersonalExercise :one
 INSERT INTO exercises (id, category_id, name, type, owner_id, alternatives, equipment, movement_type)
 VALUES ($1, $2, $3, $4, $5::uuid, $6, $7, $8)
@@ -158,6 +209,47 @@ func (q *Queries) ListAvailableExercises(ctx context.Context, arg ListAvailableE
 			&i.Exercise.MovementType,
 			&i.Favorite,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAvailableRelatedExercises = `-- name: ListAvailableRelatedExercises :many
+SELECT related.id, related.name
+FROM exercise_related r
+JOIN exercises source ON source.id = r.exercise_id
+JOIN exercises related ON related.id = r.related_exercise_id
+WHERE r.exercise_id = $1
+  AND (source.owner_id IS NULL OR source.owner_id = $2)
+  AND (related.owner_id IS NULL OR related.owner_id = $2)
+ORDER BY r.position
+`
+
+type ListAvailableRelatedExercisesParams struct {
+	ExerciseID pgtype.UUID
+	OwnerID    pgtype.UUID
+}
+
+type ListAvailableRelatedExercisesRow struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+func (q *Queries) ListAvailableRelatedExercises(ctx context.Context, arg ListAvailableRelatedExercisesParams) ([]ListAvailableRelatedExercisesRow, error) {
+	rows, err := q.db.Query(ctx, listAvailableRelatedExercises, arg.ExerciseID, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAvailableRelatedExercisesRow
+	for rows.Next() {
+		var i ListAvailableRelatedExercisesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -37,3 +37,7 @@
   padding: var(--fq-space-inline-tight);
   min-inline-size: 0;
 }
+
+.workout-picker__result {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}

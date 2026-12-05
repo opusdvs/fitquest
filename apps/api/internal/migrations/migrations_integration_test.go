@@ -126,6 +126,7 @@ func TestCatalogMigrationCleanInstall(t *testing.T) {
 	m.runGoose(false, "", "up")
 	m.runGoose(false, "", "up")
 	m.assertCatalog()
+	m.assertExerciseDetails()
 }
 
 func TestCatalogMigrationRequiresApprovalForEachKindOfUserData(t *testing.T) {
@@ -139,11 +140,11 @@ func TestCatalogMigrationRequiresApprovalForEachKindOfUserData(t *testing.T) {
 			personalID, accountID)
 
 		m.assertCount(0, "SELECT count(*) FROM workout_exercises")
-		m.runGoose(false, "Catalog reset will delete", "up")
+		m.runGoose(false, "Catalog reset will delete", "up-to", "6")
 		m.assertCount(7, "SELECT count(*) FROM exercises")
 		m.assertCount(1, "SELECT count(*) FROM exercises WHERE id = $1 AND owner_id = $2", personalID, accountID)
 
-		m.runGoose(true, "", "up")
+		m.runGoose(true, "", "up-to", "6")
 		m.assertCatalog()
 		m.assertCount(0, "SELECT count(*) FROM exercises WHERE owner_id IS NOT NULL")
 		m.assertCount(1, "SELECT count(*) FROM accounts WHERE id = $1", accountID)
@@ -161,12 +162,12 @@ func TestCatalogMigrationRequiresApprovalForEachKindOfUserData(t *testing.T) {
 			uuid.NewString(), workoutID)
 
 		m.assertCount(0, "SELECT count(*) FROM exercises WHERE owner_id IS NOT NULL")
-		m.runGoose(false, "Catalog reset will delete", "up")
+		m.runGoose(false, "Catalog reset will delete", "up-to", "6")
 		m.assertCount(6, "SELECT count(*) FROM exercises")
 		m.assertCount(1, "SELECT count(*) FROM workouts WHERE id = $1 AND owner_id = $2", workoutID, accountID)
 		m.assertCount(1, "SELECT count(*) FROM workout_exercises WHERE workout_id = $1", workoutID)
 
-		m.runGoose(true, "", "up")
+		m.runGoose(true, "", "up-to", "6")
 		m.assertCatalog()
 		m.assertCount(0, "SELECT count(*) FROM workouts")
 		m.assertCount(0, "SELECT count(*) FROM workout_exercises")
@@ -196,12 +197,12 @@ func TestCatalogMigrationRequiresApprovalAndPreservesEmptyWorkouts(t *testing.T)
 	m.exec(`INSERT INTO workout_sets (id, workout_exercise_id, position, repetitions, weight_grams)
 		VALUES ($1, $2, 0, 10, 5000)`, uuid.NewString(), workoutExerciseID)
 
-	m.runGoose(false, "Catalog reset will delete", "up")
+	m.runGoose(false, "Catalog reset will delete", "up-to", "6")
 	m.assertCount(7, "SELECT count(*) FROM exercises")
 	m.assertCount(3, "SELECT count(*) FROM workouts")
 	m.assertCount(1, "SELECT count(*) FROM workout_sets")
 
-	m.runGoose(true, "", "up")
+	m.runGoose(true, "", "up-to", "6")
 	m.assertCatalog()
 	m.assertCount(1, "SELECT count(*) FROM accounts WHERE id = $1", accountID)
 	m.assertCount(1, "SELECT count(*) FROM workouts")
@@ -228,7 +229,7 @@ func TestCatalogMigrationRequiresApprovalAndPreservesEmptyWorkouts(t *testing.T)
 	seed := catalogSeed(t)
 	m.exec(seed)
 	m.exec(seed)
-	m.runGoose(false, "", "up")
+	m.runGoose(false, "", "up-to", "6")
 	m.assertCatalog()
 	m.assertCount(301, "SELECT count(*) FROM exercises")
 	m.assertCount(1, "SELECT count(*) FROM exercises WHERE id = $1 AND owner_id = $2", newPersonalID, accountID)
@@ -260,6 +261,63 @@ func catalogSeed(t *testing.T) string {
 		t.Fatal("missing catalog seed end marker")
 	}
 	return seed
+}
+
+func TestExerciseDetailsMigrationPreservesUserData(t *testing.T) {
+	m := newMigrationTest(t)
+	m.runGoose(false, "", "up-to", "6")
+	accountID := m.createAccount()
+	personalID, workoutID := uuid.NewString(), uuid.NewString()
+	exerciseID, setID := uuid.NewString(), uuid.NewString()
+	const presetID = "50fcfdbe-c90f-5eef-bc04-cc794b1f0330"
+	m.exec(`INSERT INTO exercises (id, category_id, name, type, owner_id)
+		SELECT $1, id, 'Личный жим', 'strength', $2 FROM exercise_categories WHERE code = 'chest'`,
+		personalID, accountID)
+	m.exec(`INSERT INTO exercise_favorites(account_id, exercise_id) VALUES ($1, $2), ($1, $3)`,
+		accountID, personalID, presetID)
+	m.exec(`INSERT INTO workouts (id, owner_id, started_at, created_at, updated_at)
+		VALUES ($1, $2, now(), now(), now())`, workoutID, accountID)
+	m.exec(`INSERT INTO workout_exercises (id, workout_id, exercise_id, name, type, position)
+		VALUES ($1, $2, $3, 'Личный жим', 'strength', 0)`, exerciseID, workoutID, personalID)
+	m.exec(`INSERT INTO workout_sets (id, workout_exercise_id, position, repetitions, weight_grams)
+		VALUES ($1, $2, 0, 10, 5000)`, setID, exerciseID)
+
+	assertUserData := func() {
+		t.Helper()
+		m.assertCatalog()
+		m.assertCount(301, "SELECT count(*) FROM exercises")
+		m.assertCount(1, "SELECT count(*) FROM accounts WHERE id = $1", accountID)
+		m.assertCount(1, "SELECT count(*) FROM exercises WHERE id = $1 AND owner_id = $2", personalID, accountID)
+		m.assertCount(2, "SELECT count(*) FROM exercise_favorites WHERE account_id = $1", accountID)
+		m.assertCount(1, "SELECT count(*) FROM workouts WHERE id = $1 AND owner_id = $2", workoutID, accountID)
+		m.assertCount(1, `SELECT count(*) FROM workout_exercises
+			WHERE id = $1 AND workout_id = $2 AND exercise_id = $3 AND position = 0`, exerciseID, workoutID, personalID)
+		m.assertCount(1, `SELECT count(*) FROM workout_sets
+			WHERE id = $1 AND workout_exercise_id = $2 AND repetitions = 10 AND weight_grams = 5000`,
+			setID, exerciseID)
+	}
+
+	m.runGoose(false, "", "up-to", "7")
+	m.runGoose(false, "", "up-to", "7")
+	assertUserData()
+	m.assertExerciseDetails()
+	m.runGoose(false, "", "down-to", "6")
+	assertUserData()
+	m.assertCount(0, `SELECT count(*) FROM pg_tables
+		WHERE schemaname = current_schema() AND tablename IN ('exercise_details', 'exercise_related')`)
+	m.runGoose(false, "", "up-to", "7")
+	assertUserData()
+	m.assertExerciseDetails()
+}
+
+func (m migrationTest) assertExerciseDetails() {
+	m.t.Helper()
+	m.assertCount(300, "SELECT count(*) FROM exercise_details")
+	m.assertCount(0, `SELECT count(*) FROM exercises e LEFT JOIN exercise_details d ON d.exercise_id = e.id
+		WHERE e.owner_id IS NULL AND d.exercise_id IS NULL`)
+	m.assertCount(0, `SELECT count(*) FROM exercise_details d JOIN exercises e ON e.id = d.exercise_id
+		WHERE e.owner_id IS NOT NULL`)
+	m.assertCount(300, "SELECT count(DISTINCT exercise_id) FROM exercise_related")
 }
 
 func (m migrationTest) assertCatalog() {

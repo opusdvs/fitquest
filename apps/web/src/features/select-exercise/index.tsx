@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ExerciseFiltersPanel, FavoriteButton, exerciseMetadata, hasExerciseFilters,
+  ExerciseDetailsDialog, ExerciseFiltersPanel, FavoriteButton, exerciseMetadata, hasExerciseFilters,
   useExerciseCategories, useExercises, type ExerciseApi,
 } from '../../entities/exercise'
 import type { Exercise, ExerciseCategory, ExerciseFilters } from '../../shared/api'
-import { Button, ContentState, Dialog, ListRow } from '../../shared/ui'
+import { Button, ContentState, Dialog, Icon, IconButton, ListRow } from '../../shared/ui'
 import './styles.css'
 
 export type CreateExerciseContext = {
@@ -15,14 +15,25 @@ export type CreateExerciseContext = {
   retryCategories: () => void
 }
 
-export function SelectExercise({ api, onSelect, onClose, renderCreate }: {
+export function SelectExercise({ api, onSelect, onClose, renderCreate, timeZone = 'UTC', selectLabel }: {
   api: ExerciseApi
+  timeZone?: string
+  selectLabel?: string
   onSelect: (exercise: Exercise) => void
   onClose: () => void
   renderCreate: (context: CreateExerciseContext, close: () => void) => ReactNode
 }) {
   const [filters, setFilters] = useState<ExerciseFilters>({})
   const [create, setCreate] = useState(false)
+  const [details, setDetails] = useState<Exercise>()
+  const detailsOpener = useRef<HTMLButtonElement | null>(null)
+  function closeDetails() {
+    setDetails(undefined)
+    requestAnimationFrame(() => {
+      if (detailsOpener.current?.isConnected) detailsOpener.current.focus()
+      else searchRef.current?.focus()
+    })
+  }
   const searchRef = useRef<HTMLInputElement>(null)
   const categories = useExerciseCategories(api)
   const items = categories.data ?? []
@@ -63,13 +74,17 @@ export function SelectExercise({ api, onSelect, onClose, renderCreate }: {
               message={hasExerciseFilters(filters) ? 'Измените запрос или сбросьте фильтры.' : 'Создайте личное упражнение.'} />}
           {hasData && <p role="status">Найдено: {exercises.data?.length}</p>}
           {exercises.data && exercises.data.length > 0 && <ul className="workout-picker__list" aria-label="Доступные упражнения">
-            {exercises.data.map(item => <li className="exercise-result-row" key={item.id}>
+            {exercises.data.map(item => <li className="exercise-result-row workout-picker__result" key={item.id}>
               <ListRow variant="button" title={item.name} metadata={exerciseMetadata(item, titles.get(item.categoryId))} onClick={() => onSelect(item)} />
+              <IconButton label={`Подробнее: ${item.name}`} title="Подробнее" aria-haspopup="dialog" icon={<Icon name="info" />}
+                onClick={event => { detailsOpener.current = event.currentTarget; setDetails(item) }} />
               <FavoriteButton api={api} item={item} onRemoved={filters.favoritesOnly ? () => searchRef.current?.focus() : undefined} />
             </li>)}
           </ul>}
         </Dialog>
       </div>
+      {details && <ExerciseDetailsDialog api={api} item={details} timeZone={timeZone} selectLabel={selectLabel}
+        onClose={closeDetails} onSelect={item => { setDetails(undefined); onSelect(item) }} />}
       {create && renderCreate({
         categories: items, initialCategoryId: validCategory,
         categoriesFetching: categories.isFetching, categoriesError: categories.isError,

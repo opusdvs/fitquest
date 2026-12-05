@@ -73,6 +73,46 @@ func FindAvailable(ctx context.Context, queries *db.Queries, owner, id uuid.UUID
 	return exercise(row), err
 }
 
+func (s Store) GetDetails(ctx context.Context, owner, id uuid.UUID) (exercises.ExerciseDetails, error) {
+	row, err := s.queries.AvailableExerciseDetails(ctx, db.AvailableExerciseDetailsParams{
+		OwnerID: key(owner), ExerciseID: key(id),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return exercises.ExerciseDetails{}, exercises.ErrNotFound
+	}
+	if err != nil {
+		return exercises.ExerciseDetails{}, err
+	}
+
+	related, err := s.queries.ListAvailableRelatedExercises(ctx, db.ListAvailableRelatedExercisesParams{
+		OwnerID: key(owner), ExerciseID: key(id),
+	})
+	if err != nil {
+		return exercises.ExerciseDetails{}, err
+	}
+	details := exercises.ExerciseDetails{
+		Exercise: exercise(row.Exercise),
+		Category: exercises.Category{
+			ID:   row.ExerciseCategory.ID.Bytes,
+			Code: row.ExerciseCategory.Code,
+			Name: row.ExerciseCategory.Name,
+		},
+		Description:      row.Description.String,
+		PrimaryMuscles:   append([]string{}, row.PrimaryMuscles...),
+		SecondaryMuscles: append([]string{}, row.SecondaryMuscles...),
+		Technique:        append([]string{}, row.Technique...),
+		CommonMistakes:   append([]string{}, row.CommonMistakes...),
+		RelatedExercises: make([]exercises.RelatedExercise, 0, len(related)),
+	}
+	details.Exercise.Favorite = row.Favorite
+	for _, item := range related {
+		details.RelatedExercises = append(details.RelatedExercises, exercises.RelatedExercise{
+			ID: item.ID.Bytes, Name: item.Name,
+		})
+	}
+	return details, nil
+}
+
 func (s Store) CreatePersonal(ctx context.Context, owner, session uuid.UUID, value exercises.Exercise) (exercises.Exercise, error) {
 	var row db.Exercise
 	err := s.withActiveSession(ctx, owner, session, func(queries *db.Queries) error {

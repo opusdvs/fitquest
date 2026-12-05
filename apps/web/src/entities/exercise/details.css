@@ -1,0 +1,91 @@
+.exercise-details,
+.exercise-details__columns,
+.exercise-details__column {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.exercise-details__intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--fq-space-inline-standard);
+  align-items: start;
+}
+
+.exercise-details p,
+.exercise-details dl,
+.exercise-details dd {
+  margin: 0;
+}
+
+.exercise-details__intro > div:first-child,
+.exercise-details__muscles {
+  display: grid;
+  gap: var(--fq-space-inline-standard);
+}
+
+.exercise-details__muted,
+.exercise-details__muscles dt {
+  color: var(--fq-color-text-secondary);
+}
+
+.exercise-details__related,
+.exercise-details__text-list {
+  display: grid;
+  gap: var(--fq-space-inline-standard);
+  margin: 0;
+}
+
+.exercise-details__related {
+  padding: 0;
+  list-style: none;
+}
+
+.exercise-details__text-list {
+  padding-inline-start: var(--fq-space-card-inset);
+}
+
+.exercise-details__action .fq-button {
+  max-inline-size: 100%;
+}
+
+.exercise-details__animation {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--fq-radius-control);
+  background: var(--fq-color-bg-page);
+  object-fit: contain;
+}
+
+.exercise-details__animation:focus-visible {
+  outline: var(--fq-border-width-focus) solid var(--fq-color-focus-ring);
+  outline-offset: var(--fq-border-focus-offset);
+}
+
+.exercise-details-modal .fq-dialog {
+  inline-size: var(--fq-size-content-intermediate);
+  overflow: hidden;
+}
+
+.exercise-details-modal .fq-dialog__layout {
+  max-block-size: calc(100dvb - 2 * var(--fq-space-page-compact) - 2 * var(--fq-space-card-inset) - 2 * var(--fq-border-width-default));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.exercise-details-modal .fq-dialog__content {
+  overflow-y: auto;
+  min-block-size: 0;
+  padding: var(--fq-space-inline-tight);
+}
+
+@media (min-width: 1024px) {
+  .exercise-details:not(.exercise-details--dialog) .exercise-details__columns {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}

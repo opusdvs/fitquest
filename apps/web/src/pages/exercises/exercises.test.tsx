@@ -41,6 +41,7 @@ function catalog(path = '/exercises', overrides: Partial<ExerciseApi> = {}) {
       (!filters.type || item.type === filters.type) &&
       (!filters.movementType || item.movementType === filters.movementType) &&
       (!filters.favoritesOnly || item.favorite))),
+    getExerciseDetails: vi.fn(async () => { throw new Error('Unexpected exercise details request') }),
     listExerciseHistory: vi.fn(async () => ({ items: [] })),
     createExercise: vi.fn(async body => {
       const exercise: Exercise = { ...body, id: 'created', scope: 'personal', alternatives: body.alternatives ?? [], equipment: body.equipment ?? [], favorite: false }

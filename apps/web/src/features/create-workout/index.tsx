@@ -24,9 +24,10 @@ export function initialWorkoutTime(now: string, timeZone: string, date?: string)
   }
 }
 
-function confirmedEmptyWorkout(workout: Workout) {
+function confirmedWorkout(workout: Workout, exerciseId?: string) {
   if (!workout || !isWorkoutId(workout.id) || typeof workout.startedAt !== 'string'
-    || !Array.isArray(workout.exercises) || workout.exercises.length !== 0) return false
+    || !Array.isArray(workout.exercises) || workout.exercises.length !== (exerciseId ? 1 : 0)) return false
+  if (exerciseId && (workout.exercises[0]?.exerciseId !== exerciseId || workout.exercises[0].sets.length !== 0)) return false
   try {
     const year = Temporal.Instant.from(workout.startedAt).toZonedDateTimeISO('UTC').year
     return year >= 1 && year <= 9999
@@ -37,7 +38,7 @@ function confirmedEmptyWorkout(workout: Workout) {
 
 type Failure = 'rejected' | 'unknown' | 'date'
 
-export function useCreateWorkout(api: Pick<WorkoutApi, 'createWorkout'>, timeZone: string, from: string, date?: string) {
+export function useCreateWorkout(api: Pick<WorkoutApi, 'createWorkout'>, timeZone: string, from: string, date?: string, exerciseId?: string) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const { key: locationKey } = useLocation()
@@ -53,11 +54,11 @@ export function useCreateWorkout(api: Pick<WorkoutApi, 'createWorkout'>, timeZon
   })
 
   useLayoutEffect(() => {
-    scope.current = { client, from, date, timeZone, locationKey }
+    scope.current = { client, from, date, timeZone, locationKey, exerciseId }
     attempt.current = undefined
     setFailure(undefined)
     return () => { scope.current = undefined }
-  }, [client, from, date, timeZone, locationKey])
+  }, [client, from, date, timeZone, locationKey, exerciseId])
 
   async function create() {
     if (!scope.current || client.isMutating({ mutationKey }) > 0) return
@@ -67,13 +68,13 @@ export function useCreateWorkout(api: Pick<WorkoutApi, 'createWorkout'>, timeZon
       setFailure('date')
       return
     }
-    const body: CreateWorkoutInput = { startedAt, exercises: [] }
+    const body: CreateWorkoutInput = { startedAt, exercises: exerciseId ? [{ exerciseId, sets: [] }] : [] }
     attempt.current = body
     setFailure(undefined)
 
     try {
       const workout = await mutation.mutateAsync(body)
-      if (!confirmedEmptyWorkout(workout)) throw new Error('Сервер не подтвердил создание пустой тренировки.')
+      if (!confirmedWorkout(workout, exerciseId)) throw new Error('Сервер не подтвердил создание тренировки.')
       cacheWorkout(client, workout)
       void refreshWorkoutLists(client)
       if (scope.current !== token) return
@@ -96,7 +97,7 @@ export function useCreateWorkout(api: Pick<WorkoutApi, 'createWorkout'>, timeZon
   }
 
   const message = failure === 'unknown'
-    ? <Notice tone="error" role="alert">Не удалось подтвердить создание тренировки. <a href={from} target="_blank" rel="noopener noreferrer">Проверьте {date ? 'календарь' : 'историю'} (в новой вкладке)</a> перед повторной отправкой.</Notice>
+    ? <Notice tone="error" role="alert">Не удалось подтвердить создание тренировки. <a href={date ? from : '/workouts'} target="_blank" rel="noopener noreferrer">Проверьте {date ? 'календарь' : 'историю'} (в новой вкладке)</a> перед повторной отправкой.</Notice>
     : failure === 'date'
       ? <Notice tone="error" role="alert">Не удалось определить время начала тренировки. Выберите другой день.</Notice>
       : failure === 'rejected'

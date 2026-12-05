@@ -56,6 +56,7 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWo
   const exerciseApi: ExerciseApi = {
     listCategories: vi.fn(async () => []),
     listExercises: vi.fn(async () => []),
+    getExerciseDetails: vi.fn(async () => { throw new Error('Unexpected exercise details request') }),
     listExerciseHistory: vi.fn(async () => ({ items: [] })),
     createExercise: vi.fn(async body => ({ ...body, id: 'new', scope: 'personal', alternatives: body.alternatives ?? [], equipment: body.equipment ?? [], favorite: false })),
     setFavorite: vi.fn(async () => undefined),
