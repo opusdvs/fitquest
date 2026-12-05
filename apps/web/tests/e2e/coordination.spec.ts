@@ -44,7 +44,7 @@ test('старый признак обновления сохраняется п
   const requests = watchApiRequests(page)
 
   await page.goto('/profile')
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await expect(page.getByText(/войдите снова/i)).toBeVisible()
   await expectPrivateUiHidden(page, email)
   expect(await page.evaluate(key => localStorage.getItem(key), legacyKey)).toBeNull()
@@ -54,6 +54,8 @@ test('старый признак обновления сохраняется п
   await expectPrivateUiHidden(page, email)
   expect(requests).toEqual([])
 
+  await page.getByRole('link', { name: 'Войти', exact: true }).click()
+  await expect(page.getByText(/войдите снова/i)).toBeVisible()
   await page.getByLabel('Электронная почта', { exact: true }).fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
@@ -81,12 +83,12 @@ test('старый признак выхода после миграции тр�
   const logout = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/logout'))
   await retry.click()
   expect((await logout).status()).toBe(204)
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await expectPrivateUiHidden(page, email)
   expect(requests).toEqual(['POST /api/v1/auth/logout'])
 
   await page.goto('/profile')
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await expectPrivateUiHidden(page, email)
   await expect(retry).toHaveCount(0)
 })
@@ -156,7 +158,7 @@ test('три вкладки последовательно обновляют о
     await logoutTab.getByRole('button', { name: 'Выйти', exact: true }).click()
     expect((await logout).status()).toBe(204)
     await Promise.all(tabs.map(async tab => {
-      await expect(tab).toHaveURL(/\/login$/)
+      await expect(tab).toHaveURL(url => url.pathname === '/')
       await expectPrivateUiHidden(tab, email)
     }))
     await expectOnlyIdleServiceMarker(page)

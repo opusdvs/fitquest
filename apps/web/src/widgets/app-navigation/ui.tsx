@@ -1,4 +1,5 @@
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from 'react'
+import { Link } from 'react-router'
 import { Icon, NavItem, ThemeSwitcher } from '../../shared/ui'
 import './ui.css'
 
@@ -17,10 +18,12 @@ type AppNavigationProps = {
   children: ReactNode
 }
 
-export function GuestHeader() {
+export function GuestHeader({ homeLink = false }: { homeLink?: boolean }) {
   return (
     <header className="fq-guest-header">
-      <span className="fq-guest-header__brand">FitQuest</span>
+      {homeLink
+        ? <Link className="fq-guest-header__brand" to="/" aria-label="FitQuest — главная страница">FitQuest</Link>
+        : <span className="fq-guest-header__brand">FitQuest</span>}
       <ThemeSwitcher />
     </header>
   )

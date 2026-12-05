@@ -7,6 +7,7 @@ import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
 import { CalendarPage } from '../pages/calendar'
 import { ExerciseDetailsPage, ExercisesPage } from '../pages/exercises'
+import { LandingPage } from '../pages/landing'
 import { WorkoutDetailsPage, WorkoutEditRedirect } from '../pages/workouts'
 import { calendarQueryKey, calendarViewQueryKey, type CalendarApi, type WorkoutApi } from '../entities/workout'
 import { exerciseCatalogViewQueryKey, type ExerciseApi } from '../entities/exercise'
@@ -292,11 +293,11 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
             />
           }
         />
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/profile" element={<Navigate to="/login" replace />} />
-        <Route path="/workouts/*" element={<Navigate to="/login" replace />} />
-        <Route path="/exercises/*" element={<Navigate to="/login" replace />} />
-        <Route path="/calendar" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<LandingPage notice={message} />} />
+        <Route path="/profile" element={<Navigate to="/" replace />} />
+        <Route path="/workouts/*" element={<Navigate to="/" replace />} />
+        <Route path="/exercises/*" element={<Navigate to="/" replace />} />
+        <Route path="/calendar" element={<Navigate to="/" replace />} />
         <Route path="*" element={<PublicContent><h1>Страница не найдена</h1><Link to="/login">Войти</Link></PublicContent>} />
     </Routes>
   )

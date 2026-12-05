@@ -133,7 +133,7 @@ export function CredentialPage({
     : issues.general
   return (
     <div className="account-guest">
-      <GuestHeader />
+      <GuestHeader homeLink />
       <main className="account-credential">
         <form className="account-credential__form" aria-label={title} noValidate onSubmit={handleSubmit}>
           <h1 className="account-heading" tabIndex={-1}>{title}</h1>

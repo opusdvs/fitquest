@@ -502,7 +502,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByRole('status').filter({ hasText: 'Тренировка удалена' })).toBeVisible()
       await activate(page, nav(page, 'Профиль'))
       await activate(page, button(page, 'Выйти'))
-      await expect(page).toHaveURL(/\/login$/)
+      await expect(page).toHaveURL(url => url.pathname === '/')
       expect(errors).toEqual([])
     })
   })

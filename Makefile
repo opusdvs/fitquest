@@ -43,6 +43,7 @@ test-contract: contract check-api-generated test-integration
 .PHONY: test-e2e-accounts test-e2e-exercises test-e2e-workouts
 test-e2e-accounts:
 	./scripts/test-e2e.sh accounts.spec.ts
+	./scripts/test-e2e.sh landing.spec.ts
 
 test-e2e-exercises:
 	./scripts/test-e2e.sh exercises.spec.ts

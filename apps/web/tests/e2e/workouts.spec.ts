@@ -353,7 +353,7 @@ test('смена сессии в другой вкладке очищает че
   const other = await context.newPage()
   await other.goto('/profile')
   await other.getByRole('button', { name: 'Выйти', exact: true }).click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await signIn(page)
   await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()

@@ -425,7 +425,7 @@ test('светлые и тёмные экраны, состояния, диал�
   await choose(page, 'dark')
   await nav(page, 'Профиль').click()
   await button(page, 'Выйти').click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await applied(page, 'dark', 'dark')
   expect(errors).toEqual([])
 })

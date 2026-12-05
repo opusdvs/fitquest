@@ -25,9 +25,9 @@ function workouts(page: Page) {
   return page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')
 }
 
-async function signIn(page: Page, fromLogin = false) {
+async function signIn(page: Page, fromLanding = false) {
   const email = `fitquest-${randomUUID()}@example.test`
-  if (fromLogin) await page.getByRole('link', { name: 'Создать аккаунт' }).click()
+  if (fromLanding) await page.getByRole('link', { name: 'Создать аккаунт', exact: true }).first().click()
   else await page.goto('/register')
   await expect(page).toHaveURL(/\/register$/)
   await expect(page.getByRole('heading', { name: 'Регистрация', exact: true })).toBeVisible()
@@ -204,7 +204,7 @@ test('календарь реальных тренировок: DST, ссылк�
   await expect(workouts(page)).toHaveCount(1)
   await nav(page, 'Профиль').click()
   await button(page, 'Выйти').click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await signIn(page, true)
   await nav(page, 'Календарь').click()
   await day(page, 25).click()

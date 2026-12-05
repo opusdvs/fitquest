@@ -75,6 +75,8 @@
 
 **FQ-206.** В коллекции Semantic добавлен режим Dark, все предыдущие значения Light сохранены. В Examples собраны образцы переключателя с тремя режимами в [Light](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2705) и [Dark](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2743), а также тёмные копии [редактора и календаря](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2100), [входа и полей](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2180), [истории и каталога](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2186), [диалогов и состояний](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=180-2197). Исходные макеты MVP не изменены. [Правила темы](design-system.md#fq-206-выбор-темы).
 
+**FQ-211.** Владелец согласовал презентационную страницу с демонстрацией текущего редактора тренировки 5 декабря 2026 года. [Макеты для обеих тем и размеров](screens.md#fq-211-презентационная-страница).
+
 ### Как выбрать источники
 
 | Что проверить | Источник |
