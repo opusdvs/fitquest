@@ -20,8 +20,8 @@ test('создание: блокировка повторного нажатия
     await blocked
     await route.fulfill({ status: 422, json: { code: 'validation_failed', message: 'Ошибка создания', requestId: randomUUID() } })
   })
-  await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
-  const create = page.locator('#history-create-first-workout')
+  await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()
+  const create = page.locator('#calendar-create-workout')
   try {
     await create.click()
     await expect(page.getByRole('status').filter({ hasText: 'Создаём тренировку' })).toHaveText('Создаём тренировку…')
@@ -36,7 +36,7 @@ test('создание: блокировка повторного нажатия
     finish()
   }
   await expect(page.getByText('Не удалось создать тренировку. Повторите попытку.', { exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
   expect(writes).toBe(1)
   for (const [width, height] of [[390, 844], [768, 1024], [1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width, height })
@@ -47,6 +47,10 @@ test('создание: блокировка повторного нажатия
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
   expect(writes).toBe(2)
   expect(inputs[1]).toEqual(inputs[0])
+  await page.goto('/workouts')
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
+  await expect(page.getByRole('link', { name: 'История', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')).toHaveCount(1)
   await page.goto('/workouts/new')
   await expect(page).toHaveURL(/\/calendar(?:\?|$)/)
   expect(writes).toBe(2)
@@ -68,7 +72,7 @@ test('смена аккаунта во время создания не откр
     await route.fulfill({ response }).catch(() => {})
   })
   try {
-    await button(page, 'Записать тренировку').click()
+    await button(page, 'Создать тренировку').click()
     await committed
     const other = await context.newPage()
     await other.goto('/profile')
@@ -78,9 +82,9 @@ test('смена аккаунта во время создания не откр
   } finally {
     release()
   }
-  await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/\/workouts$/)
-  await expect(page.getByRole('list', { name: 'Тренировки' })).toHaveCount(0)
+  await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
+  await expect(page.getByRole('list', { name: 'Тренировки дня' })).toHaveCount(0)
 })
 
 test('создание из календаря выбирает допустимое время при переходе DST', async ({ page }) => {
@@ -95,7 +99,7 @@ test('создание из календаря выбирает допустим
     ['2026-10-25', '2026-10-25T00:30:00Z', '03:30'],
   ]) {
     await page.goto(`/calendar?month=${date.slice(0, 7)}&day=${date}`)
-    const created = await newWorkout(page, 'calendar')
+    const created = await newWorkout(page)
     expect(created.startedAt).toBe(instant)
     await page.reload()
     await expect(page.getByRole('button', { name: /Начало тренировки/ })).toContainText(time)

@@ -39,7 +39,7 @@ async function signIn(page: Page, fromLogin = false) {
   await page.getByLabel('Электронная почта', { exact: true }).fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await button(page, 'Войти').click()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
 }
 
 async function setZone(page: Page, zone: string) {
@@ -63,7 +63,7 @@ async function createExercise(page: Page) {
 }
 
 async function createWorkout(page: Page, exercise: string, date: string, time: string, offset?: string) {
-  await nav(page, 'История').click()
+  await nav(page, 'Календарь').click()
   await newWorkout(page)
   await page.getByRole('button', { name: /Начало тренировки/ }).click()
   await page.getByLabel('Дата', { exact: true }).fill(date)
@@ -100,7 +100,7 @@ test('календарь реальных тренировок: DST, ссылк�
   // A local midnight entry belongs to September in UTC.
   const midnight = await createWorkout(page, exercise, '2026-10-01', '00:00')
   await nav(page, 'Календарь').click()
-  await expect(page.getByRole('heading', { name: 'Календарь' })).toBeVisible()
+  await expect(page.getByRole('grid')).toBeVisible()
   await day(page, 25).click()
   await expect(workouts(page)).toHaveCount(2)
   await expect(workouts(page).nth(0)).toHaveAttribute('href', first)
@@ -174,9 +174,8 @@ test('календарь реальных тренировок: DST, ссылк�
   await button(page, 'Действия тренировки').click()
   await button(page, 'Удалить тренировку').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
-  await expect(page).toHaveURL(/\/workouts$/)
-  await nav(page, 'Календарь').click()
-  await day(page, 26).click()
+  await expect(page).toHaveURL(/\/calendar\?month=2026-10&day=2026-10-26$/)
+  await expect(page.getByText('Тренировка удалена', { exact: true })).toBeVisible()
   await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
 
   await setZone(page, 'UTC')
@@ -246,11 +245,15 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await setZone(page, 'Europe/Vilnius')
     const exercise = await createExercise(page)
     await page.goto(monthUrl)
+    await expect(page.getByRole('heading', { name: 'Календарь', level: 1 })).toHaveCSS('position', 'absolute')
+    await expect(page.getByRole('heading', { name: 'Тренировки дня', level: 2 })).toHaveCSS('position', 'absolute')
+    await expect(page.getByRole('link', { name: 'История', exact: true })).toHaveCount(0)
     await expect(button(page, 'Создать тренировку')).toHaveCount(0)
     await day(page, 25).click()
+    await expect(page.getByRole('heading', { name: '25 октября, воскресенье', level: 2 })).toHaveCSS('clip-path', 'inset(50%)')
     await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`calendar-create-empty-${width}.png`) })
-    const created = await newWorkout(page, 'calendar', true)
+    const created = await newWorkout(page, true)
     expect(created.startedAt).toBe('2026-10-24T21:30:00Z')
     await page.getByRole('button', { name: /Начало тренировки/ }).click()
     await expect(page.getByLabel('Дата', { exact: true })).toHaveValue('2026-10-25')
@@ -267,7 +270,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.screenshot({ path: testInfo.outputPath(`calendar-created-${width}.png`) })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-    await newWorkout(page, 'calendar')
+    await newWorkout(page)
     await page.getByRole('button', { name: /Начало тренировки/ }).click()
     await page.getByLabel('Дата', { exact: true }).fill('2026-11-01')
     await page.getByLabel('Время', { exact: true }).fill('12:15')
@@ -279,12 +282,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await expect(workouts(page)).toHaveCount(1)
     await page.goto('/calendar?month=2026-11&day=2026-11-01')
     await expect(workouts(page).first()).toHaveAttribute('href', movedPath)
-    await nav(page, 'История').click()
-    await expect(page.locator(`a[href="${detailPath}"]`)).toBeVisible()
-    await expect(page.locator(`a[href="${movedPath}"]`)).toBeVisible()
     await page.reload()
-    await expect(page.locator(`a[href="${detailPath}"]`)).toBeVisible()
-    await expect(page.locator(`a[href="${movedPath}"]`)).toBeVisible()
+    await expect(workouts(page).first()).toHaveAttribute('href', movedPath)
+    await button(page, 'Предыдущий месяц').click()
+    await day(page, 25).click()
+    await expect(workouts(page).first()).toHaveAttribute('href', detailPath)
+    await page.reload()
+    await expect(workouts(page).first()).toHaveAttribute('href', detailPath)
   })
 }
 
@@ -307,15 +311,20 @@ test('создание в ожидании ответа не меняет выб
     await requested
     await day(page, 26).click()
     await expect(page).toHaveURL(/day=2026-10-26$/)
-    await nav(page, 'История').click()
-    await expect(page).toHaveURL(/\/workouts$/)
-    // The other source also blocks creation while this session has a pending write.
+    await nav(page, 'Упражнения').click()
+    await expect(page).toHaveURL(/\/exercises$/)
+    await nav(page, 'Календарь').click()
+    await expect(page).toHaveURL(/day=2026-12-02$/)
+    // A different calendar day also blocks creation during the pending write.
     await expect(page.locator('button[data-loading="true"]')).toHaveCount(1)
   } finally {
     release()
   }
-  const rows = page.getByRole('list', { name: 'Тренировки' }).getByRole('link')
-  await expect(rows).toHaveCount(1)
+  await expect(button(page, 'Создать тренировку')).toBeEnabled()
+  await expect(page).toHaveURL(/day=2026-12-02$/)
+  await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
+  await page.goto(selectedUrl)
+  await expect(workouts(page)).toHaveCount(1)
   expect(writes).toBe(1)
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/day=2026-10-25$/)
 })

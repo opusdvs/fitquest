@@ -1,4 +1,4 @@
-import { type QueryClient, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { CalendarMonth, CreateWorkoutInput, ReplaceWorkoutInput, Workout, WorkoutHistory } from '../../shared/api'
 
 export type WorkoutApi = {
@@ -21,8 +21,6 @@ export function isWorkoutId(id: unknown): id is string {
   return typeof id === 'string' && workoutIdPattern.test(id)
 }
 
-export const historyViewQueryKey = ['workouts', 'history-view'] as const
-export const workoutHistoryQueryKey = ['workouts', 'history'] as const
 export const workoutDetailQueryKey = (id: string) => ['workouts', 'detail', id] as const
 export const calendarQueryKey = ['calendar'] as const
 export const calendarViewQueryKey = ['calendar-view'] as const
@@ -51,18 +49,6 @@ export function useCalendarMonth(api: CalendarApi, month: string, timeZone: stri
   })
 }
 
-export function useWorkoutHistory(api: WorkoutApi) {
-  return useInfiniteQuery({
-    queryKey: workoutHistoryQueryKey,
-    queryFn: ({ pageParam, signal }) => api.listWorkouts(pageParam, signal),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextCursor,
-    gcTime: Infinity,
-    retry: false,
-    networkMode: 'always',
-  })
-}
-
 export function useWorkout(api: WorkoutApi, id: string, enabled = true) {
   return useQuery({
     queryKey: workoutDetailQueryKey(id),
@@ -75,15 +61,8 @@ export function useWorkout(api: WorkoutApi, id: string, enabled = true) {
 }
 
 export async function refreshWorkoutLists(client: QueryClient) {
-  await Promise.all([
-    client.cancelQueries({ queryKey: workoutHistoryQueryKey }),
-    client.cancelQueries({ queryKey: calendarQueryKey }),
-  ])
-  client.removeQueries({ queryKey: historyViewQueryKey })
-  await Promise.all([
-    client.resetQueries({ queryKey: workoutHistoryQueryKey }),
-    client.invalidateQueries({ queryKey: calendarQueryKey }),
-  ])
+  await client.cancelQueries({ queryKey: calendarQueryKey })
+  await client.invalidateQueries({ queryKey: calendarQueryKey })
 }
 
 export function cacheWorkout(client: QueryClient, workout: Workout) {

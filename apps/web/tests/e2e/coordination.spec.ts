@@ -34,7 +34,7 @@ function watchApiRequests(page: Page) {
 
 async function expectPrivateUiHidden(page: Page, email: string) {
   await expect(page.getByText(email, { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'История', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Календарь', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Профиль', exact: true })).toHaveCount(0)
 }
 
@@ -57,7 +57,7 @@ test('старый признак обновления сохраняется п
   await page.getByLabel('Электронная почта', { exact: true }).fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
   expect(requests).toContain('POST /api/v1/auth/login')
   expect(requests).not.toContain('POST /api/v1/auth/refresh')
 })

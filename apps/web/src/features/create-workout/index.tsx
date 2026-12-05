@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { cacheWorkout, calendarQueryKey, calendarViewQueryKey, refreshWorkoutLists, workoutHistoryQueryKey, isWorkoutId, type CalendarView, type WorkoutApi } from '../../entities/workout'
+import { cacheWorkout, calendarQueryKey, calendarViewQueryKey, refreshWorkoutLists, isWorkoutId, type CalendarView, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type CreateWorkoutInput, type Workout } from '../../shared/api'
 import { Notice } from '../../shared/ui'
 
@@ -89,15 +89,20 @@ export function useCreateWorkout(api: Pick<WorkoutApi, 'createWorkout'>, timeZon
         // The server may have committed the workout despite a lost response.
         // Keep any visible list while re-reading it, so recovery does not hide
         // the creation action or discard already loaded entries.
-        void client.invalidateQueries({ queryKey: workoutHistoryQueryKey })
         void client.invalidateQueries({ queryKey: calendarQueryKey })
       }
       if (scope.current === token) setFailure(unknown ? 'unknown' : 'rejected')
     }
   }
 
+  const attemptedDate = attempt.current?.startedAt
+    ? Temporal.Instant.from(attempt.current.startedAt).toZonedDateTimeISO(timeZone).toPlainDate()
+    : undefined
+  const verifyUrl = attemptedDate
+    ? `/calendar?month=${attemptedDate.toPlainYearMonth()}&day=${attemptedDate}`
+    : '/calendar'
   const message = failure === 'unknown'
-    ? <Notice tone="error" role="alert">Не удалось подтвердить создание тренировки. <a href={date ? from : '/workouts'} target="_blank" rel="noopener noreferrer">Проверьте {date ? 'календарь' : 'историю'} (в новой вкладке)</a> перед повторной отправкой.</Notice>
+    ? <Notice tone="error" role="alert">Не удалось подтвердить создание тренировки. <a href={verifyUrl} target="_blank" rel="noopener noreferrer">Проверьте календарь (в новой вкладке)</a> перед повторной отправкой.</Notice>
     : failure === 'date'
       ? <Notice tone="error" role="alert">Не удалось определить время начала тренировки. Выберите другой день.</Notice>
       : failure === 'rejected'

@@ -298,7 +298,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   return (
     <section className="workout-editor">
       <div className="workout-editor__toolbar">
-        <h1 className="workout-editor__sr-context" ref={headingRef} tabIndex={-1}>Тренировка</h1>
+        <h1 className="fq-visually-hidden" ref={headingRef} tabIndex={-1}>Тренировка</h1>
         {onBack && <Button tone="text" onClick={onBack}><Icon name="chevron-left" size="small" /> Назад</Button>}
         {onDelete && <WorkoutActions disabled={pending} onDelete={onDelete} />}
       </div>
@@ -313,7 +313,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
         <fieldset className="workout-editor__fields">
           <section className="workout-editor__panel">
             <h2><button className="workout-editor__toggle" type="button" aria-expanded={startOpen} aria-controls="workout-start-fields" onClick={() => setStartOpen(!startOpen)}>
-              <span><span className="workout-editor__sr-context">Начало тренировки: </span>{dateLabel} · {local.time || 'Выберите время'}</span>
+              <span><span className="fq-visually-hidden">Начало тренировки: </span>{dateLabel} · {local.time || 'Выберите время'}</span>
               <Icon name={startOpen ? 'chevron-down' : 'chevron-right'} size="small" />
             </button></h2>
             {!startOpen && errors['/startedAt'] && <p className="workout-editor__error-summary">{errors['/startedAt']}</p>}
@@ -331,7 +331,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
               </Select>}
             </fieldset>
           </section>
-          <h2>Упражнения</h2>
+          <h2 className="fq-visually-hidden">Упражнения</h2>
           {items.length === 0 && <ContentState state="empty" title="Пока нет упражнений" message="Упражнения можно добавить сейчас или позже." />}
           {errors['/exercises'] && <Notice tone="error" role="alert" tabIndex={-1}>{errors['/exercises']}</Notice>}
           {items.map((item, index) => (

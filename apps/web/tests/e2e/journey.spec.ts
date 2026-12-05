@@ -45,13 +45,13 @@ async function registerAndSignIn(page: Page, fromLogin = false) {
   await expect(page).toHaveURL(/\/login$/)
   await fillCredentials()
   await button(page, 'Войти').click()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test.describe(`MVP ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport, locale: 'ru-RU', timezoneId: 'America/New_York' })
-    test('вход, личное упражнение, смешанная тренировка, история, календарь и выход', async ({ page }, testInfo) => {
+    test('вход, личное упражнение, смешанная тренировка, календарь и выход', async ({ page }, testInfo) => {
       test.setTimeout(120_000)
       const target = new URL(testInfo.project.use.baseURL!)
       if (!['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname)) {
@@ -84,6 +84,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         }
       }
 
+      await page.clock.setFixedTime(new Date(`${workoutDate}T12:00:00Z`))
       await registerAndSignIn(page)
       await nav(page, 'Профиль').click()
       await page.getByLabel('Часовой пояс', { exact: true }).selectOption('Europe/Vilnius')
@@ -106,7 +107,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByText(name, { exact: true }).filter({ visible: true })).toBeVisible()
       await capture('catalog')
 
-      await nav(page, 'История').click()
+      await nav(page, 'Календарь').click()
       await newWorkout(page)
       await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
@@ -144,7 +145,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(setButton(page, 1, name)).toContainText('12,345 кг')
       await expect(setButton(page, 1, 'Бег')).toContainText('1,234 км')
       await capture('details')
-      await nav(page, 'История').click()
+      await nav(page, 'Календарь').click()
       await page.locator(`a[href="${detailPath}"]`).filter({ visible: true }).click()
       await expect(page).toHaveURL(new RegExp(`${detailPath}$`))
       await expect(page.getByText(name, { exact: true })).toBeVisible()
@@ -156,7 +157,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page).toHaveURL(new RegExp(`${detailPath}$`))
       await page.reload()
       await expect(setButton(page, 2, name)).toContainText('21,5 кг')
-      await nav(page, 'История').click()
+      await nav(page, 'Календарь').click()
       await newWorkout(page)
       await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
@@ -170,7 +171,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/)
       const secondPath = new URL(page.url()).pathname
       expect(secondPath).not.toBe(detailPath)
-      await page.clock.setFixedTime(new Date(`${workoutDate}T12:00:00Z`))
       await nav(page, 'Календарь').click()
       await page.getByRole('grid').getByRole('button', { name: /20 октября/ }).click()
       const calendarLinks = page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')
@@ -186,7 +186,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         response.request().method() === 'DELETE' && response.url().endsWith(`/api/v1${secondPath}`))
       await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
       expect((await deleted).status()).toBe(204)
-      await expect(page).toHaveURL(/\/workouts$/)
+      await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
       await expect(page.locator(`a[href="${secondPath}"]`)).toHaveCount(0)
       await nav(page, 'Календарь').click()
       await page.getByRole('grid').getByRole('button', { name: /20 октября/ }).click()
@@ -197,14 +197,14 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await button(page, 'Выйти').click()
       await expect(page).toHaveURL(/\/login$/)
       await registerAndSignIn(page, true)
-      await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
+      await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()
       await expect(page.locator(`a[href="${detailPath}"]`)).toHaveCount(0)
       await nav(page, 'Упражнения').click()
       await expect(page.getByText('Жим гантелей лёжа', { exact: true }).filter({ visible: true })).toBeVisible()
       await expect(page.getByText(name, { exact: true })).toHaveCount(0)
       await nav(page, 'Календарь').click()
       await expect(page).toHaveURL(new RegExp(`month=${month}`))
-      await expect(page.getByText('В этом месяце нет тренировок')).toBeVisible()
+      await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
       await nav(page, 'Профиль').click()
       await button(page, 'Выйти').click()
       await expect(page).toHaveURL(/\/login$/)

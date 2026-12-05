@@ -7,8 +7,8 @@ import { LogoutState } from '../features/logout'
 import { CredentialPage, ProfilePage } from '../pages/account'
 import { CalendarPage } from '../pages/calendar'
 import { ExerciseDetailsPage, ExercisesPage } from '../pages/exercises'
-import { WorkoutHistoryPage, WorkoutDetailsPage, WorkoutEditRedirect } from '../pages/workouts'
-import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, type CalendarApi, type WorkoutApi } from '../entities/workout'
+import { WorkoutDetailsPage, WorkoutEditRedirect } from '../pages/workouts'
+import { calendarQueryKey, calendarViewQueryKey, type CalendarApi, type WorkoutApi } from '../entities/workout'
 import { exerciseCatalogViewQueryKey, type ExerciseApi } from '../entities/exercise'
 import { accountApi, exerciseApi, workoutApi, type Profile } from '../shared/api'
 import { createSessionController, type SessionTransport } from '../shared/api/session'
@@ -18,7 +18,6 @@ import { AppNavigation, GuestHeader } from '../widgets/app-navigation'
 import './styles/accounts-app.css'
 
 const navigation = {
-  history: '/workouts',
   exercises: '/exercises',
   calendar: '/calendar',
   profile: '/profile',
@@ -31,7 +30,6 @@ export function createAccountsRuntime(
   const createQueryClient = () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     // List return positions only live in this session's cache.
-    client.setQueryDefaults(historyViewQueryKey, { gcTime: Infinity })
     client.setQueryDefaults(calendarViewQueryKey, { gcTime: Infinity })
     client.setQueryDefaults(exerciseCatalogViewQueryKey, { gcTime: Infinity })
     return client
@@ -161,7 +159,6 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
       : path === '/exercises' ? 'Упражнения'
       : /^\/exercises\/[^/]+$/.test(path) ? 'Упражнение'
       : path === '/calendar' ? 'Календарь'
-      : path === '/workouts' ? 'История'
       : /^\/workouts\/[^/]+$/.test(path) ? 'Тренировка'
       : path === '/' ? undefined : 'Страница не найдена'
     document.title = title ? `${title} — FitQuest` : 'FitQuest'
@@ -221,7 +218,7 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
   }
 
   if (state === 'authenticated' && profile) {
-    const current = location.pathname.startsWith('/workouts/') ? 'history' : location.pathname.startsWith('/exercises/') ? 'exercises' : Object.entries(navigation).find(([, target]) => location.pathname === target)?.[0]
+    const current = location.pathname.startsWith('/workouts/') ? 'calendar' : location.pathname.startsWith('/exercises/') ? 'exercises' : Object.entries(navigation).find(([, target]) => location.pathname === target)?.[0]
     const section = current as keyof typeof navigation | undefined
     return (
       <>
@@ -230,9 +227,9 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
           <main className="account-private" id="main-content" tabIndex={-1}>
             {refreshing && <ContentState state="loading" title="Восстанавливаем сессию…" />}
             <Routes>
-              <Route path="/" element={<Navigate to="/workouts" replace />} />
-              <Route path="/login" element={<Navigate to="/workouts" replace />} />
-              <Route path="/register" element={<Navigate to="/workouts" replace />} />
+              <Route path="/" element={<Navigate to="/calendar" replace />} />
+              <Route path="/login" element={<Navigate to="/calendar" replace />} />
+              <Route path="/register" element={<Navigate to="/calendar" replace />} />
               <Route
                 path="/profile"
                 element={
@@ -253,11 +250,11 @@ function AccountRoutes({ runtime, snapshot }: { runtime: Runtime; snapshot: Snap
               <Route path="/exercises" element={<ExercisesPage api={runtime.exercises} />} />
               <Route path="/exercises/:exerciseId" element={<ExerciseDetailsPage api={runtime.exercises} workoutApi={runtime.workouts} timeZone={profile.timeZone} />} />
               <Route path="/calendar" element={<CalendarPage api={runtime.calendar} workoutApi={runtime.workouts} timeZone={profile.timeZone} />} />
-              <Route path="/workouts" element={<WorkoutHistoryPage api={runtime.workouts} timeZone={profile.timeZone} />} />
+              <Route path="/workouts" element={<Navigate to="/calendar" replace />} />
               <Route path="/workouts/new" element={<Navigate to="/calendar" replace />} />
               <Route path="/workouts/:workoutId" element={<WorkoutDetailsPage api={runtime.workouts} exerciseApi={runtime.exercises} timeZone={profile.timeZone} />} />
               <Route path="/workouts/:workoutId/edit" element={<WorkoutEditRedirect />} />
-              <Route path="*" element={<><h1>Страница не найдена</h1><Link to="/workouts">В историю</Link></>} />
+              <Route path="*" element={<><h1>Страница не найдена</h1><Link to="/calendar">В календарь</Link></>} />
             </Routes>
           </main>
         </AppNavigation>

@@ -12,7 +12,8 @@ async function fillCredentials(page: Page, email: string) {
 async function signIn(page: Page, email: string) {
   await fillCredentials(page, email)
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
+  await expect(page.getByRole('link', { name: 'История', exact: true })).toHaveCount(0)
 }
 
 async function registerAndSignIn(page: Page, beforeRegister?: () => Promise<void>) {
@@ -29,7 +30,9 @@ async function registerAndSignIn(page: Page, beforeRegister?: () => Promise<void
 
 async function expectProfile(page: Page, email: string) {
   await expect(page).toHaveURL(/\/profile$/)
-  await expect(page.getByRole('heading', { name: 'Профиль', exact: true })).toBeVisible()
+  const heading = page.getByRole('heading', { name: 'Профиль', exact: true })
+  await expect(heading).toHaveCSS('position', 'absolute')
+  await expect(heading).toHaveCSS('height', '1px')
   await expect(page.getByText(email, { exact: true })).toBeVisible()
 }
 
@@ -143,7 +146,7 @@ test('потерянный ответ после ротации требует �
 
   await context.unroute(refreshEndpoint)
   await signIn(page, email)
-  await expect(other).toHaveURL(/\/workouts$/)
+  await expect(other).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
 })
 
 test('выход можно повторить после потери ответа и перезагрузки', async ({ page }) => {

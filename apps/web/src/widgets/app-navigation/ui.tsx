@@ -3,7 +3,6 @@ import { Icon, NavItem, ThemeSwitcher } from '../../shared/ui'
 import './ui.css'
 
 const sections = [
-  { id: 'history', label: 'История', icon: 'history' },
   { id: 'calendar', label: 'Календарь', icon: 'calendar-days' },
   { id: 'exercises', label: 'Упражнения', icon: 'dumbbell' },
   { id: 'profile', label: 'Профиль', icon: 'user-round' },

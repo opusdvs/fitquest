@@ -67,6 +67,15 @@ describe('calendar dates', () => {
 })
 
 describe('calendar page', () => {
+  it('selects the profile-local today on first opening without query parameters', async () => {
+    vi.setSystemTime(new Date('2026-09-30T21:00:00Z'))
+    const { router } = renderCalendar('/calendar')
+    await waitFor(() => expect(router.state.location.search).toBe('?month=2026-10&day=2026-10-01'))
+    expect(dateButton(1).getAttribute('aria-current')).toBe('date')
+    expect(dateButton(1).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Создать тренировку' })).toBeTruthy()
+  })
+
   it.each([
     ['2026-10-25', '2026-10-25T00:30:00Z'],
     ['2026-10-24', '2026-10-24T00:30:00Z'],

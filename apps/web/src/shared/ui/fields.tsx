@@ -16,12 +16,14 @@ type ControlProps = {
 
 type FieldLayoutProps = FieldProps & Partial<ControlProps> & {
   unit?: string
+  hideLabel?: boolean
   children: (props: ControlProps) => ReactNode
 }
 
 function Field({
   id: providedId,
   label,
+  hideLabel,
   hint,
   error,
   unit,
@@ -38,7 +40,7 @@ function Field({
 
   return (
     <div className="fq-field">
-      <label className="fq-field-label" htmlFor={id}>{label}</label>
+      <label className={hideLabel ? 'fq-visually-hidden' : 'fq-field-label'} htmlFor={id}>{label}</label>
       <div className="fq-field-control">
         {children({
           id,
@@ -58,7 +60,7 @@ function Field({
   )
 }
 
-export type TextFieldProps = ComponentPropsWithRef<'input'> & FieldProps
+export type TextFieldProps = ComponentPropsWithRef<'input'> & FieldProps & { hideLabel?: boolean }
 
 type InputFieldProps = TextFieldProps & {
   numeric?: boolean
@@ -68,6 +70,7 @@ type InputFieldProps = TextFieldProps & {
 function InputField({
   id,
   label,
+  hideLabel,
   hint,
   error,
   numeric,
@@ -81,6 +84,7 @@ function InputField({
     <Field
       id={id}
       label={label}
+      hideLabel={hideLabel}
       hint={hint}
       error={error}
       unit={unit}

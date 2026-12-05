@@ -1,36 +1,33 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { exerciseHistoryQueryKey, isExerciseId, type ExerciseApi } from '../../entities/exercise'
-import { cacheWorkout, refreshWorkoutLists, historyViewQueryKey, isWorkoutId, useWorkout, useWorkoutHistory, workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
+import { cacheWorkout, refreshWorkoutLists, isWorkoutId, useWorkout, workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
-import { useCreateWorkout } from '../../features/create-workout'
-import { Button, ContentState, Dialog, ListRow, Notice } from '../../shared/ui'
+import { Button, ContentState, Dialog, Notice } from '../../shared/ui'
 import { WorkoutEditor } from '../../widgets/workout-editor'
 import './styles.css'
 
 type Props = { api: WorkoutApi; timeZone: string }
 type CatalogProps = Props & { exerciseApi: ExerciseApi }
 
-type HistoryView = { scroll: number; selected: string }
-type ReturnState = { from?: string; deleted?: boolean }
+type ReturnState = { from?: string }
 
 function formatStart(startedAt: string, timeZone: string) {
   const instant = new Date(startedAt)
   const localDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone }).format(instant)
-  const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone }).format(instant)
   const yearFormat = new Intl.DateTimeFormat('ru-RU', { year: 'numeric', timeZone })
   const year = yearFormat.format(instant)
   const date = year === yearFormat.format(new Date()) ? localDate : `${localDate} ${year}`
   const time = formatWorkoutTime(startedAt, timeZone)
-  return { date, weekday, time }
+  return { date, time }
 }
 
 function returnFrom(state: unknown): string {
   const from = (state as ReturnState | undefined)?.from
   // Allow return to a calendar date or exercise card; no arbitrary redirects.
-  return typeof from === 'string' && (/^\/calendar(?:\?[^#]*)?$/.test(from) || (from.startsWith('/exercises/') && isExerciseId(from.slice('/exercises/'.length)))) ? from : '/workouts'
+  return typeof from === 'string' && (/^\/calendar(?:\?[^#]*)?$/.test(from) || (from.startsWith('/exercises/') && isExerciseId(from.slice('/exercises/'.length)))) ? from : '/calendar'
 }
 
 function isMissing(error: unknown): boolean {
@@ -57,102 +54,9 @@ function cacheSavedWorkout(client: QueryClient, workout: Workout) {
   return saved
 }
 
-export function WorkoutHistoryPage({ api, timeZone }: Props) {
-  const client = useQueryClient()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const query = useWorkoutHistory(api)
-  const creation = useCreateWorkout(api, timeZone, '/workouts')
-  const seen = new Set<string>()
-  const items = (query.data?.pages.flatMap(page => page.items) ?? []).filter(item => {
-    if (seen.has(item.id)) return false
-    seen.add(item.id)
-    return true
-  })
-  // A single query cache belongs to one session. Keep UI position there, not in
-  // persistent browser storage; this also covers the native browser Back action.
-  const view = useRef(client.getQueryData<HistoryView>(historyViewQueryKey))
-  useEffect(() => {
-    if (!view.current || !query.data || query.isFetching) return
-    const position = view.current
-    const frame = window.requestAnimationFrame(() => {
-      const row = document.getElementById(`workout-${position.selected}`)
-      row?.focus({ preventScroll: true })
-      window.scrollTo(0, position.scroll)
-      view.current = undefined
-      client.removeQueries({ queryKey: historyViewQueryKey })
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [query.data, query.isFetching, client])
-
-  function openWorkout(event: MouseEvent<HTMLAnchorElement>, id: string) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.defaultPrevented) return
-    event.preventDefault()
-    client.setQueryData(historyViewQueryKey, { scroll: window.scrollY, selected: id })
-    void navigate(`/workouts/${id}`, { state: { from: '/workouts' } satisfies ReturnState })
-  }
-
-  const empty = Boolean(query.data && items.length === 0)
-  const createButtonId = empty ? 'history-create-first-workout' : 'history-create-workout'
-  const createFocused = useRef(false)
-  useLayoutEffect(() => {
-    if (createFocused.current && document.activeElement === document.body) {
-      document.getElementById(createButtonId)?.focus()
-    }
-  }, [createButtonId])
-  const createButtonProps = {
-    id: createButtonId,
-    onFocus: () => { createFocused.current = true },
-    onBlur: () => { createFocused.current = false },
-    loadingLabel: creation.loadingLabel,
-    onClick: creation.create,
-  }
-  const deleted = (location.state as ReturnState | undefined)?.deleted === true
-  return (
-    <section className="workout-page">
-      <header className="workout-page-header">
-        <h1>История</h1>
-        {!empty && <Button className="workout-create-action" {...createButtonProps}>{creation.retry ? 'Повторить создание' : 'Записать тренировку'}</Button>}
-      </header>
-      {creation.message}
-      {deleted && <Notice tone="success">Тренировка удалена</Notice>}
-      {!query.data && query.isPending && <ContentState state="loading" title="Загружаем историю…" message="Данные появятся после загрузки." />}
-      {!query.data && query.isError && <ContentState state="error" title="Не удалось загрузить историю"
-        message="Проверьте соединение и повторите." action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
-      {empty && <div className="workout-empty">
-        <ContentState state="empty" title="Пока нет тренировок" message="Запишите первую тренировку." />
-        <Button {...createButtonProps}>{creation.retry ? 'Повторить создание' : 'Записать тренировку'}</Button>
-      </div>}
-      {query.data && query.isFetching && !query.isFetchingNextPage && <ContentState state="loading"
-        title="Обновляем историю…" message="Показанные записи остаются доступны." />}
-      {query.data && query.isRefetchError && !query.isFetchNextPageError && <ContentState state="refresh-error"
-        title="Не удалось обновить историю" message="Показанные записи остаются доступны."
-        action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
-      {items.length > 0 && <ul className="workout-history-list" aria-label="Тренировки">
-        {items.map(item => {
-          const { date, weekday, time } = formatStart(item.startedAt, timeZone)
-          return (
-            <li key={item.id}>
-              <ListRow variant="link" id={`workout-${item.id}`} href={`/workouts/${item.id}`}
-                title={`${date}, ${weekday}`} metadata={<time dateTime={item.startedAt}>{time}</time>}
-                onClick={event => openWorkout(event, item.id)} />
-            </li>
-          )
-        })}
-      </ul>}
-      {query.isFetchNextPageError
-        ? <ContentState state="refresh-error" title="Не удалось загрузить другие тренировки" message="Показанные записи остаются доступны."
-            action={<Button tone="text" loadingLabel={query.isFetchingNextPage ? 'Загружаем…' : undefined}
-              onClick={() => void query.fetchNextPage()}>Повторить</Button>} />
-        : query.hasNextPage && <Button className="workout-load-action" tone="secondary" disabled={query.isFetching && !query.isFetchingNextPage}
-          loadingLabel={query.isFetchingNextPage ? 'Загружаем…' : undefined} onClick={() => void query.fetchNextPage()}>Загрузить ещё</Button>}
-    </section>
-  )
-}
-
 function MissingWorkout() {
-  return <ContentState state="error" title="Тренировка недоступна" message="Вернитесь в историю."
-    action={<Link to="/workouts" className="workout-text-link">В историю</Link>} />
+  return <ContentState state="error" title="Тренировка недоступна" message="Вернитесь в календарь."
+    action={<Link to="/calendar" className="workout-text-link">В календарь</Link>} />
 }
 
 function WorkoutReadState({ error, retry }: { error?: unknown; retry: () => void }) {
@@ -275,8 +179,8 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
   }
 
   useEffect(() => {
-    if (deleted) void navigate('/workouts', { replace: true, state: { deleted: true } satisfies ReturnState })
-  }, [deleted, navigate])
+    if (deleted) void navigate(back.startsWith('/calendar') ? back : '/calendar', { replace: true, state: { deleted: true } })
+  }, [deleted, navigate, back])
 
   useEffect(() => {
     if (deleteState === 'closed') {
@@ -305,7 +209,7 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
   }, [deleteState])
 
   if (missing || !draftSource || !start) return <section className="workout-page workout-details" ref={loadingRegion}>
-    <h1 className="workout-editor__sr-context" tabIndex={-1}>Тренировка</h1>
+    <h1 className="fq-visually-hidden" tabIndex={-1}>Тренировка</h1>
     {missing ? <MissingWorkout /> : <>
       <WorkoutReadState error={query.isFetchedAfterMount && !query.isFetching ? query.error : undefined} retry={() => void query.refetch()} />
       <Button tone="text" onClick={() => void navigate(back)}>Назад</Button>

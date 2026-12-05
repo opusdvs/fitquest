@@ -48,9 +48,9 @@ function setup(existing: Workout = { ...workout, exercises: [] }, overrides: Par
   }
   const saved = vi.fn()
   const router = createMemoryRouter([
-    { path: '/workouts', element: <h1>История</h1> },
+    { path: '/calendar', element: <h1>Календарь</h1> },
     { path: '/editor', element: <WorkoutEditor api={api} exerciseApi={exerciseApi} timeZone="Europe/Vilnius" workout={existing} onSaved={saved} /> },
-  ], { initialEntries: ['/workouts', '/editor'] })
+  ], { initialEntries: ['/calendar', '/editor'] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
   return { api, exerciseApi, saved, router }
@@ -429,7 +429,7 @@ describe('workout editor', () => {
     void router.navigate(-1)
     await screen.findByRole('dialog')
     fireEvent.click(screen.getByRole('button', { name: 'Выйти без сохранения' }))
-    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Календарь' })).toBeTruthy()
   })
   it('treats gateway errors as unknown and focuses the check action notice', async () => {
     const { api } = setup(workout, { replaceWorkout: vi.fn(async () => { throw new ApiError(502, undefined) }) })
@@ -452,7 +452,7 @@ describe('workout editor', () => {
     expect((within(dialog).getByRole('button', { name: 'Выйти без сохранения' }) as HTMLButtonElement).disabled).toBe(true)
     resolveSave(workout)
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-    expect(await screen.findByRole('heading', { name: 'История' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Календарь' })).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

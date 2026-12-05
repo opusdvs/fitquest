@@ -61,7 +61,7 @@ function ProfileForm({ profile, save, logout, refreshError, retry }: ProfilePage
 
   return (
     <section className="account-profile">
-      <h1 className="account-heading" tabIndex={-1}>Профиль</h1>
+      <h1 className="fq-visually-hidden" tabIndex={-1}>Профиль</h1>
       {refreshError && (
         <ContentState
           state="refresh-error"

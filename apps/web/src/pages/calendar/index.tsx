@@ -1,11 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { calendarViewQueryKey, useCalendarMonth, type CalendarApi, type CalendarView, type WorkoutApi } from '../../entities/workout'
 import { useCreateWorkout } from '../../features/create-workout'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
-import { Button, CalendarDay, CalendarMonthHeader, Card, ContentState, ListRow } from '../../shared/ui'
+import { Button, CalendarDay, CalendarMonthHeader, Card, ContentState, ListRow, Notice } from '../../shared/ui'
 import { adjacentMonth, dayTitle, firstMonth, lastMonth, monthTitle, monthWeeks, normalizeCalendarParams } from './model'
 import './styles.css'
 
@@ -77,6 +77,7 @@ function MonthGrid({ month, today, selected, records, select }: GridProps) {
 export function CalendarPage({ api, workoutApi, timeZone }: { api: CalendarApi; workoutApi: Pick<WorkoutApi, 'createWorkout'>; timeZone: string }) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const client = useQueryClient()
   const today = Temporal.Now.plainDateISO(timeZone)
   const { month, day, normalized } = normalizeCalendarParams(params, today)
@@ -94,8 +95,8 @@ export function CalendarPage({ api, workoutApi, timeZone }: { api: CalendarApi; 
   const view = useRef(client.getQueryData<CalendarView>(calendarViewQueryKey))
 
   useEffect(() => {
-    if (currentSearch !== canonicalSearch) setParams(canonicalSearch, { replace: true })
-  }, [currentSearch, canonicalSearch, setParams])
+    if (currentSearch !== canonicalSearch) setParams(canonicalSearch, { replace: true, state: location.state })
+  }, [currentSearch, canonicalSearch, setParams, location.state])
 
   useEffect(() => {
     const position = view.current
@@ -141,7 +142,8 @@ export function CalendarPage({ api, workoutApi, timeZone }: { api: CalendarApi; 
 
   const retry = <Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>
   return <section className="calendar-page">
-    <h1>Календарь</h1>
+    <h1 className="fq-visually-hidden">Календарь</h1>
+    {location.state?.deleted === true && <Notice tone="success">Тренировка удалена</Notice>}
     <div className="calendar-layout">
       <Card className="calendar-month-card" aria-label="Месяц">
         <CalendarMonthHeader month={monthTitle(month)} previousRef={previousRef} nextRef={nextRef}
@@ -151,7 +153,7 @@ export function CalendarPage({ api, workoutApi, timeZone }: { api: CalendarApi; 
         <p className="calendar-legend">Точка под датой — есть тренировки.</p>
       </Card>
       <section className="calendar-results" aria-labelledby="calendar-results-title">
-        <h2 id="calendar-results-title">{day ? dayTitle(Temporal.PlainDate.from(day)) : 'Тренировки дня'}</h2>
+        <h2 id="calendar-results-title" className="fq-visually-hidden">{day ? dayTitle(Temporal.PlainDate.from(day)) : 'Тренировки дня'}</h2>
         {day && <Button id="calendar-create-workout" loadingLabel={creation.loadingLabel} onClick={creation.create}>{creation.retry ? 'Повторить создание' : 'Создать тренировку'}</Button>}
         {day && creation.message}
         {!days && query.isFetching && <ContentState state="loading" title="Загружаем месяц…" message="Данные появятся после загрузки." />}

@@ -19,12 +19,14 @@ FQ-206 добавляет общий режим Dark и переключател
 | `/login` · Вход | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-827) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-845) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-269) |
 | `/profile` · Профиль | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-863) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-898) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-566) |
 | `/exercises?categoryId=UUID` · Упражнения | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-924) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-983) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-2251) · [Диалоги](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-13644) |
-| `/workouts` · История | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1035) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1096) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-1737) |
+| Исторический макет: страница истории (не используется) | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1035) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1096) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-1737) |
 | Исторический макет: отдельная страница создания (не используется) | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1149) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1196) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-3754) · [Диалоги](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-14299) |
 | `/workouts/:workoutId` · Детали тренировки | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1235) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1272) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-9330) · [Диалоги](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-19059) |
 | `/workouts/:workoutId/edit` · Редактирование | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=20-928) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=20-978) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-4509) · [Диалоги](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-18929) |
 | `/calendar?month=YYYY-MM&day=YYYY-MM-DD` · Календарь | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=20-1020) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=20-1246) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-9549) |
 | Неизвестный адрес · Страница не найдена | [Телефон](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1301) | [Широкий экран](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=21-1310) | [Состояния](https://www.figma.com/design/OrHevmNlnZvML8JX1RnSPm?node-id=22-12556) |
+
+По согласованию с владельцем отдельная страница истории, её пункт навигации и лишние заголовки убраны в коде. Макеты Figma сохранены как первоначальный визуальный источник; новые изменения в Figma не внесены. [Актуальное поведение](pages.md).
 
 ## Состояния и переходы
 
@@ -78,7 +80,7 @@ FQ-206 добавляет общий режим Dark и переключател
 
 ## Создание тренировки FQ-215
 
-Отдельная страница создания не используется. Кнопки истории и календаря создают пустую запись и открывают сохранённую тренировку в композиции FQ-214. Для загрузки и ошибок используются существующие компоненты Design System. [Сценарий создания](pages.md#создание-тренировки).
+Отдельная страница создания не используется. Кнопка календаря создаёт пустую запись и открывают сохранённую тренировку в композиции FQ-214. Для загрузки и ошибок используются существующие компоненты Design System. [Сценарий создания](pages.md#создание-тренировки).
 
 В Chromium просмотрены снимки создания, ошибки и сохранённой пустой тренировки на 390×844, 768×1024, 1280×800 и 1440×900. Проверка клавиатурного фокуса на 320 px при увеличении текста до 200% подтверждает, что плавающая кнопка не закрывает меню упражнения. [Браузерные проверки](../../apps/web/tests/e2e/create-workout.spec.ts).
 

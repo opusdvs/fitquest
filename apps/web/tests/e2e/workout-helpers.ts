@@ -13,7 +13,7 @@ export async function signIn(page: Page) {
   await page.getByLabel('Электронная почта', { exact: true }).fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await button(page, 'Войти').click()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
 }
 
 export function button(page: Page, name: string) {
@@ -28,9 +28,9 @@ export function action(page: Page, name: string) {
   return button(page, name).or(page.getByRole('link', { name, exact: true }))
 }
 
-export async function newWorkout(page: Page, source: 'history' | 'calendar' = 'history', keyboard = false) {
+export async function newWorkout(page: Page, keyboard = false) {
   const created = page.waitForResponse(response => response.url().endsWith('/api/v1/workouts') && response.request().method() === 'POST')
-  const create = button(page, source === 'history' ? 'Записать тренировку' : 'Создать тренировку')
+  const create = button(page, 'Создать тренировку')
   if (keyboard) await create.press('Enter')
   else await create.click()
   const response = await created

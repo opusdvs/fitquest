@@ -88,8 +88,10 @@ test('смешанная тренировка, полная точность, р
   await page.screenshot({ path: testInfo.outputPath('workout-details-390.png') })
 
   await action(page, 'Назад').click()
-  await expect(page).toHaveURL(/\/workouts$/)
-  await page.getByRole('link', { name: /30 ноября/ }).click()
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
+  await page.goto('/calendar?month=2026-11&day=2026-11-30')
+  const workoutLink = page.locator(`a[href="${new URL(detailsUrl).pathname}"]`)
+  await workoutLink.click()
   await expect(page).toHaveURL(detailsUrl)
   await setButton(page, 1, 'Жим гантелей лёжа').click()
   await expect(page.getByLabel('Повторения', { exact: true })).toHaveValue('12')
@@ -111,8 +113,9 @@ test('смешанная тренировка, полная точность, р
   const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().includes('/api/v1/workouts/'))
   await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()
   expect((await deleted).status()).toBe(204)
-  await expect(page).toHaveURL(/\/workouts$/)
-  await expect(page.getByRole('link', { name: /30 ноября/ })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/calendar\?month=2026-11&day=2026-11-30$/)
+  await expect(page.getByText('Тренировка удалена', { exact: true })).toBeVisible()
+  await expect(workoutLink).toHaveCount(0)
   await page.goto(detailsUrl)
   await expect(page.getByText('Тренировка недоступна', { exact: true })).toBeVisible()
   expect(errors).toEqual([])
@@ -124,7 +127,7 @@ test('пропущенное время, неоднозначное время �
   await page.getByLabel('Часовой пояс', { exact: true }).selectOption('Europe/Vilnius')
   await button(page, 'Сохранить').click()
   await expect(page.getByText('Часовой пояс сохранён')).toBeVisible()
-  await page.getByRole('link', { name: 'История', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Календарь', exact: true }).filter({ visible: true }).click()
   await newWorkout(page)
   await page.getByRole('button', { name: /Начало тренировки/ }).click()
   const date = page.getByLabel('Дата', { exact: true })
@@ -158,7 +161,7 @@ test('пропущенное время, неоднозначное время �
   expect(new Date(stored.startedAt).toISOString()).toBe('2026-10-25T01:30:00.000Z')
 })
 
-test('потеря ответа на создание не создаёт дубликат, результат доступен из истории', async ({ page, context }) => {
+test('потеря ответа на создание не создаёт дубликат, результат доступен из календаря', async ({ page, context }) => {
   await signIn(page)
   const statuses: number[] = []
   let writes = 0
@@ -172,20 +175,20 @@ test('потеря ответа на создание не создаёт дуб
     statuses.push(response.status())
     await route.abort()
   })
-  await button(page, 'Записать тренировку').click()
-  const verify = page.getByRole('link', { name: /проверьте историю/i })
+  await button(page, 'Создать тренировку').click()
+  const verify = page.getByRole('link', { name: /проверьте календарь/i })
   await expect(verify).toBeVisible()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
   const otherPromise = context.waitForEvent('page')
   await verify.click()
   const other = await otherPromise
-  await expect(other).toHaveURL(/\/workouts$/)
+  await expect(other).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
   await expect(other.locator('a[href^="/workouts/"]').filter({ visible: true })).toHaveCount(1)
   expect(statuses).toEqual([201])
   expect(writes).toBe(1)
 })
 
-test('история догружает страницы по курсору и восстанавливает список по возврату', async ({ page }, testInfo) => {
+test('календарь показывает все тренировки дня и восстанавливает выбранную запись по возврату', async ({ page }, testInfo) => {
   const tokenPromise = page.waitForRequest(request =>
     request.url().endsWith('/api/v1/profile') && !!request.headers().authorization,
   )
@@ -201,34 +204,33 @@ test('история догружает страницы по курсору и 
     const response = await page.request.post(`${origin}/api/v1/workouts`, {
       headers,
       data: {
-        startedAt: `2026-11-${String(i + 1).padStart(2, '0')}T12:30:00Z`,
+        startedAt: `2026-11-01T${String(i).padStart(2, '0')}:30:00Z`,
         exercises: [{ exerciseId: exercise.id, sets: [{ type: 'strength', repetitions: 10, weightGrams: 0 }] }],
       },
     })
     expect(response.status()).toBe(201)
     ids.push((await response.json()).id)
   }
-  await page.reload()
-  const rows = page.locator('a[href^="/workouts/"]')
-  await expect(rows).toHaveCount(20)
-  await expect(rows.first()).toHaveAttribute('href', `/workouts/${ids[20]}`)
-  await button(page, 'Загрузить ещё').click()
+  await page.goto('/calendar?month=2026-11&day=2026-11-01')
+  const rows = page.getByRole('list', { name: 'Тренировки дня' }).getByRole('link')
   await expect(rows).toHaveCount(21)
+  await expect(rows.first()).toHaveAttribute('href', `/workouts/${ids[0]}`)
   const last = rows.last()
-  await expect(last).toHaveAttribute('href', `/workouts/${ids[0]}`)
+  await expect(last).toHaveAttribute('href', `/workouts/${ids[20]}`)
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
-    await page.screenshot({ path: testInfo.outputPath(`workout-history-${width}.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`workout-calendar-${width}.png`) })
   }
   await last.click()
   await action(page, 'Назад').click()
   await expect(rows).toHaveCount(21)
+  await expect(last).toBeFocused()
   await expect(last).toBeInViewport()
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.setViewportSize({ width, height })
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.screenshot({ path: testInfo.outputPath(`workout-history-top-${width}.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`workout-calendar-top-${width}.png`) })
   }
 })
 
@@ -332,12 +334,12 @@ test('потерянный ответ DELETE: сохранённая запис�
   await expect(page.getByText('Тренировка недоступна', { exact: true })).toBeVisible()
   expect(statuses).toEqual([204])
   expect(deletes).toBe(2)
-  await page.getByRole('link', { name: 'В историю', exact: true }).click()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await page.getByRole('link', { name: 'В календарь', exact: true }).click()
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
   await expect(page.locator(`a[href="${new URL(url).pathname}"]`)).toHaveCount(0)
 })
 
-test('смена сессии в другой вкладке очищает черновик и историю', async ({ page, context }) => {
+test('смена сессии в другой вкладке очищает черновик и календарь', async ({ page, context }) => {
   await signIn(page)
   await newWorkout(page)
   await fillStrength(page)
@@ -354,7 +356,7 @@ test('смена сессии в другой вкладке очищает че
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await signIn(page)
-  await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
+  await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()
   await newWorkout(page)
   await expect(page.getByRole('button', { name: /^Подход №/ })).toHaveCount(0)
   await expect(page.getByText('Пока нет упражнений', { exact: true })).toBeVisible()

@@ -25,7 +25,7 @@ export function ExerciseFiltersPanel({ filters, categories, disabled, searchRef,
 
   return (
     <div className="exercise-filters">
-      <TextField ref={searchRef} label="Поиск упражнений" type="search" maxLength={120}
+      <TextField ref={searchRef} label="Поиск упражнений" hideLabel placeholder="Поиск упражнений" type="search" maxLength={120}
         value={filters.q ?? ''} onChange={event => onChange({ ...filters, q: event.target.value || undefined })}
         onKeyDown={event => {
           if (event.key === 'Escape' && onSearchEscape && !event.nativeEvent.isComposing) {
