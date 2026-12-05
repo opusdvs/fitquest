@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useBlocker } from 'react-router'
 import { ExerciseDetailsDialog, type ExerciseApi } from '../../entities/exercise'
 import type { WorkoutApi } from '../../entities/workout'
@@ -31,11 +31,10 @@ type Props = {
   onDelete?: () => void
   onEditingChange?: (editing: boolean) => void
   savedFeedback?: string
-  summary?: ReactNode
   onSaved: (workout: Workout) => void
 }
 
-export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadingOnMount, onSaved, onBack, onDelete, onEditingChange, savedFeedback, summary }: Props) {
+export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadingOnMount, onSaved, onBack, onDelete, onEditingChange, savedFeedback }: Props) {
   const [initialInstant, setInitialInstant] = useState(() => workout.startedAt)
   const [local, setLocal] = useState(() => localFields(initialInstant, timeZone))
   const [timeEdited, setTimeEdited] = useState(false)
@@ -298,12 +297,11 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
 
   return (
     <section className="workout-editor">
-      <h1 ref={headingRef} tabIndex={-1}>Тренировка</h1>
-      {(onBack || onDelete) && <div className="workout-editor__toolbar">
+      <div className="workout-editor__toolbar">
+        <h1 className="workout-editor__sr-context" ref={headingRef} tabIndex={-1}>Тренировка</h1>
         {onBack && <Button tone="text" onClick={onBack}><Icon name="chevron-left" size="small" /> Назад</Button>}
         {onDelete && <WorkoutActions disabled={pending} onDelete={onDelete} />}
-      </div>}
-      {summary}
+      </div>
       <form ref={formRef} noValidate onSubmit={event => {
         event.preventDefault()
         saveChangedTime()

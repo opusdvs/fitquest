@@ -29,12 +29,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       expect(created.startedAt).toBe('2026-10-25T12:15:00Z')
       await expect(page.getByRole('button', { name: 'Сохранить' })).toHaveCount(0)
       const path = `/workouts/${created.id}`
-      const summary = page.getByLabel('Сводка тренировки').locator('dd')
       const empty = page.getByText('Пока нет упражнений', { exact: true })
       const addExercise = button(page, 'Добавить упражнение')
 
       async function assertEmpty() {
-        await expect(summary).toHaveText(['0', '0'])
         await expect(empty).toBeVisible()
         await expect(addExercise).toBeVisible()
         await expect(page.locator('[data-exercise-key]')).toHaveCount(0)
@@ -54,11 +52,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
       const added = await updateWorkout(page, () => selectExercise(page, 'Жим гантелей лёжа'))
       expect(added.startedAt).toBe(created.startedAt)
-      await expect(summary).toHaveText(['1', '0'])
       await button(page, 'Добавить подход').click()
       await page.getByLabel('Повторения', { exact: true }).fill('8')
       await updateWorkout(page, () => button(page, 'Добавить').click())
-      await expect(summary).toHaveText(['1', '1', '8'])
 
       await button(page, 'Действия упражнения').click()
       const remove = button(page, 'Удалить упражнение')
@@ -79,7 +75,6 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.setViewportSize({ width, height })
       const readded = await updateWorkout(page, () => selectExercise(page, 'Бег'))
       expect(readded.startedAt).toBe(created.startedAt)
-      await expect(summary).toHaveText(['1', '0'])
       await page.reload()
       await expect(page.locator('[data-exercise-key]').getByRole('heading')).toHaveText('Бег')
       await button(page, 'Действия упражнения').click()

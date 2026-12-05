@@ -225,10 +225,7 @@ describe('workout details and deletion', () => {
   it('shows snapshot values and distinguishes missing distance from zero', async () => {
     pages(`/workouts/${first}`)
     await screen.findByText('Жим', { exact: true })
-    const metrics = screen.getByLabelText('Сводка тренировки')
-    expect(Array.from(metrics.querySelectorAll('dt'), term => [term.textContent, term.nextElementSibling?.textContent])).toEqual([
-      ['Упражнения', '2'], ['Подходы', '4'], ['Повторения', '18'], ['Объём', '180 кг'], ['Время кардио', '13 мин 30 с'],
-    ])
+    expect(screen.queryByLabelText('Сводка тренировки')).toBeNull()
     expect(screen.queryByText('Europe/Moscow')).toBeNull()
     expect(screen.getByText(/23:00/)).toBeTruthy()
     const sets = screen.getAllByRole('button', { name: /^Подход №/ })
@@ -238,7 +235,7 @@ describe('workout details and deletion', () => {
     }
   })
 
-  it('retains the draft after a failed last-exercise removal and updates the summary after retry', async () => {
+  it('retains the draft after a failed last-exercise removal after retry', async () => {
     const single = { ...workout, exercises: workout.exercises.slice(0, 1) }
     const empty = { ...workout, exercises: [] }
     let rejectRemoval!: (error: Error) => void
@@ -263,10 +260,6 @@ describe('workout details and deletion', () => {
     expect(replaceWorkout.mock.calls).toEqual([
       [first, { startedAt: workout.startedAt, exercises: [] }],
       [first, { startedAt: workout.startedAt, exercises: [] }],
-    ])
-    const metrics = screen.getByLabelText('Сводка тренировки')
-    expect(Array.from(metrics.querySelectorAll('dt'), term => [term.textContent, term.nextElementSibling?.textContent])).toEqual([
-      ['Упражнения', '0'], ['Подходы', '0'],
     ])
     expect(screen.queryByRole('region', { name: 'Жим' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Добавить упражнение' })).toBeTruthy()
@@ -333,7 +326,6 @@ describe('workout details and deletion', () => {
     finishOldRead(workout)
     await stale
     expect(client.getQueryData(workoutDetailQueryKey(first))).toEqual(updated)
-    expect(within(screen.getByLabelText('Сводка тренировки')).getByText('270 кг')).toBeTruthy()
   })
 
   it('keeps a failed autosave available for retry and never writes a cancelled set dialog', async () => {
@@ -413,7 +405,7 @@ describe('workout details and deletion', () => {
     }
   })
 
-  it('updates a clean page and its summary after a background read', async () => {
+  it('updates a clean page after a background read', async () => {
     const changed = { ...workout, exercises: workout.exercises.slice(1) }
     const getWorkout = vi.fn<WorkoutApi['getWorkout']>().mockResolvedValueOnce(workout).mockResolvedValueOnce(changed)
     const { client } = pages(`/workouts/${first}`, { getWorkout })
@@ -421,7 +413,6 @@ describe('workout details and deletion', () => {
     await client.invalidateQueries({ queryKey: workoutDetailQueryKey(first) })
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Жим' })).toBeNull())
     expect(screen.getByRole('region', { name: 'Велотренажёр' })).toBeTruthy()
-    expect(within(screen.getByLabelText('Сводка тренировки')).queryByText('Повторения')).toBeNull()
   })
 
   it('removes the clean page when another session deletes its workout', async () => {

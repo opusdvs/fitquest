@@ -217,6 +217,10 @@
   justify-content: space-between;
   gap: var(--fq-space-inline-tight);
 }
+.workout-editor__toolbar:has(> h1:focus-visible) {
+  outline: var(--fq-border-width-focus) solid var(--fq-color-focus-ring);
+  outline-offset: var(--fq-border-focus-offset);
+}
 .exercise-card__popover .fq-button { justify-content: flex-start; }
 
 .workout-editor__add-icon { display: none; }
