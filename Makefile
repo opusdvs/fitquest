@@ -1,6 +1,6 @@
-.PHONY: check lint typecheck test build contract check-generated check-api-generated check-exercise-animations
+.PHONY: check lint typecheck test build contract check-generated check-api-generated check-exercise-animations check-exercise-thumbnails
 
-check: lint typecheck test build contract check-generated check-exercise-animations
+check: lint typecheck test build contract check-generated check-exercise-animations check-exercise-thumbnails
 
 lint:
 	go -C apps/api vet ./...
@@ -29,6 +29,9 @@ check-api-generated:
 
 check-exercise-animations:
 	node scripts/exercise-animations/validate.mjs
+
+check-exercise-thumbnails:
+	node scripts/exercise-animations/validate-thumbnails.mjs
 
 .PHONY: test-integration test-contract
 

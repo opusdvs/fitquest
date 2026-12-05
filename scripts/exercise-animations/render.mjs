@@ -4,6 +4,7 @@ import path from "node:path";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { readCatalog, selectOrdinals } from "./catalog.mjs";
+import { thumbnailPhase } from "./thumbnail-poses.mjs";
 
 const source = path.dirname(fileURLToPath(import.meta.url));
 const workspace = path.resolve(process.argv[2] ?? "");
@@ -15,10 +16,10 @@ const optimized = process.argv.includes("--optimized");
 if (
 	!process.argv[2] ||
 	!process.argv[3] ||
-	!["video", "preview"].includes(mode)
+	!["video", "preview", "thumbnail"].includes(mode)
 ) {
 	throw new Error(
-		"Usage: node render.mjs <asset workspace> <output directory> [video|preview] [ordinals] [--optimized] [--resume]",
+		"Usage: node render.mjs <asset workspace> <output directory> [video|preview|thumbnail] [ordinals] [--optimized] [--resume]",
 	);
 }
 const paths = {
@@ -83,7 +84,11 @@ try {
 		"http://127.0.0.1:" +
 			server.address().port +
 			"/scene.html" +
-			(optimized ? "?mesh=optimized" : ""),
+			"?" +
+			new URLSearchParams({
+				...(optimized ? { mesh: "optimized" } : {}),
+				...(mode === "thumbnail" ? { thumbnail: "1" } : {}),
+			}),
 	);
 	await page.waitForFunction(() => window.ready === true, undefined, {
 		timeout: 30000,
@@ -93,7 +98,8 @@ try {
 		selection.has(item.ordinal),
 	);
 	const failures = [];
-	for (const { ordinal, stem, name } of items) {
+	for (const { ordinal, id, stem, name } of items) {
+		const thumbnail = path.join(output, id + ".png");
 		const poster = path.join(output, stem + ".png"),
 			video = path.join(output, stem + ".webm");
 		if (mode === "video" && resume) {
@@ -130,7 +136,14 @@ try {
 				(ordinal) => window.selectExercise(ordinal),
 				ordinal,
 			);
-			if (mode === "preview") {
+			if (mode === "thumbnail") {
+				const data = await page.evaluate(
+					([ordinal, phase]) => window.thumbnail(ordinal, phase),
+					[ordinal, thumbnailPhase(ordinal)],
+				);
+				await fs.writeFile(thumbnail + ".tmp", Buffer.from(data, "base64"));
+				await fs.rename(thumbnail + ".tmp", thumbnail);
+			} else if (mode === "preview") {
 				for (const [i, phase] of [0, 0.11, 0.31, 0.49, 0.72].entries()) {
 					await page.evaluate(
 						([ordinal, phase]) => window.draw(ordinal, phase),
@@ -156,12 +169,19 @@ try {
 				await fs.rename(posterTemp, poster);
 				videoReplaced = false;
 			}
-			console.log(ordinal, name, mode === "video" ? "rendered" : "previewed");
+			console.log(ordinal, name, mode === "preview" ? "previewed" : "rendered");
 		} catch (error) {
 			failures.push({ ordinal, name, message: String(error) });
-			if (videoReplaced) await fs.rm(video, { force: true });
-			for (const temp of [video + ".tmp", path.join(output, stem + ".tmp.png")])
-				await fs.rm(temp, { force: true });
+			if (mode === "thumbnail") {
+				await fs.rm(thumbnail + ".tmp", { force: true });
+			} else if (mode === "video") {
+				if (videoReplaced) await fs.rm(video, { force: true });
+				for (const temp of [
+					video + ".tmp",
+					path.join(output, stem + ".tmp.png"),
+				])
+					await fs.rm(temp, { force: true });
+			}
 			console.error(ordinal, name, String(error));
 		}
 	}

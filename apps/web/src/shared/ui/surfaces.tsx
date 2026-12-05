@@ -36,6 +36,7 @@ export function Card({
 type ListRowContent = {
   title: ReactNode
   metadata?: ReactNode
+  leading?: ReactNode
 }
 
 type ListRowProps = ListRowContent &
@@ -68,9 +69,10 @@ export function ListRow(props: ListRowProps) {
   )
 
   if (props.variant === 'link') {
-    const { variant, title, metadata, ...link } = props
+    const { variant, title, metadata, leading, ...link } = props
     return (
       <a {...link} className={className}>
+        {leading}
         {content}
         <Icon name="chevron-right" size="small" />
       </a>
@@ -78,18 +80,20 @@ export function ListRow(props: ListRowProps) {
   }
 
   if (props.variant === 'button') {
-    const { variant, title, metadata, type = 'button', ...button } = props
+    const { variant, title, metadata, leading, type = 'button', ...button } = props
     return (
       <button {...button} className={className} type={type}>
+        {leading}
         {content}
         <Icon name="chevron-right" size="small" />
       </button>
     )
   }
 
-  const { variant, title, metadata, ...container } = props
+  const { variant, title, metadata, leading, ...container } = props
   return (
     <div {...container} className={className}>
+      {leading}
       {content}
     </div>
   )

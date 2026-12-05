@@ -262,3 +262,135 @@ test('личное упражнение без описания, ошибка д
     await other.close()
   }
 })
+
+test('индивидуальные миниатюры в каталоге, тренировке, выборе и альтернативах', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  const samples = [
+    ['2115e800-4a65-5a3c-8821-2a99ae99c58b', 'Жим штанги на наклонной скамье'],
+    ['f67088d3-ad7b-593c-a3cc-333f6654e92a', 'Жим гантелей на наклонной скамье'],
+    ['a5fd7b1d-dbce-51b3-ac44-c21b5681754d', 'Разведение гантелей на наклонной скамье'],
+    ['a4c49e80-f73c-5a29-b8e4-b0d60b46285c', 'Разгибание одной руки с гантелью из-за головы'],
+    ['f15eced6-e015-5b26-b734-53be3890fa56', 'Разгибание рук на верхнем блоке с канатом'],
+  ]
+  const [barbellId, barbellName] = samples[0]
+  const [dumbbellId, dumbbellName] = samples[1]
+  const mediaRequests: string[] = []
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => {
+    if (request.resourceType() === 'media') mediaRequests.push(request.url())
+  })
+  await signIn(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+
+  async function checkThumbnail(row: import('@playwright/test').Locator, id: string) {
+    const thumbnail = row.locator('.exercise-thumbnail')
+    const image = thumbnail.locator('img')
+    await image.scrollIntoViewIfNeeded()
+    await expect(thumbnail).toHaveAttribute('aria-hidden', 'true')
+    await expect(image).toHaveAttribute('alt', '')
+    await expect(image).toHaveAttribute('loading', 'lazy')
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => ({
+      dimensions: [element.naturalWidth, element.naturalHeight],
+      displaySize: [element.width, element.height],
+      local: new URL(element.src).origin === location.origin,
+    }))).toEqual({ dimensions: [128, 128], displaySize: [44, 44], local: true })
+    await expect(image).toHaveAttribute('src', new RegExp(id))
+  }
+
+  await page.goto(`/exercises?q=${encodeURIComponent('на наклонной скамье')}`)
+  const catalogRow = page.getByRole('link', { name: new RegExp(barbellName) })
+  await checkThumbnail(catalogRow, barbellId)
+  await checkThumbnail(page.getByRole('link', { name: new RegExp(dumbbellName) }), dumbbellId)
+  expect(mediaRequests).toEqual([])
+  await page.screenshot({ path: info.outputPath('exercise-thumbnails-catalog-dark.png') })
+
+  // A failed image must not remove the name, actions or reserved thumbnail space.
+  const imageRoute = new RegExp(`${barbellId}[^/]*\\.png(?:\\?|$)`)
+  await page.route(imageRoute, route => route.request().resourceType() === 'image' ? route.abort() : route.continue())
+  await page.reload()
+  await catalogRow.scrollIntoViewIfNeeded()
+  await expect(catalogRow.locator('.exercise-thumbnail [data-icon="dumbbell"]')).toBeVisible()
+  await expect(catalogRow.locator('.exercise-thumbnail')).toHaveCSS('width', '44px')
+  await page.unroute(imageRoute)
+  await page.reload()
+  await checkThumbnail(catalogRow, barbellId)
+
+  await catalogRow.click()
+  const relatedRegion = page.getByRole('region', { name: 'Альтернативные упражнения' })
+  await checkThumbnail(relatedRegion.getByRole('link', { name: dumbbellName, exact: true }), dumbbellId)
+
+  await button(page, 'Добавить в тренировку').click()
+  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+  const rows = page.locator('[data-exercise-key]')
+  await checkThumbnail(rows.first(), barbellId)
+
+  for (const [index, [id, name]] of samples.entries()) {
+    if (!index) continue
+    await button(page, 'Добавить упражнение').click()
+    const picker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
+    await picker.getByRole('searchbox').fill(name)
+    const choice = picker.getByRole('button', { name: new RegExp(`^${name}`) })
+    await checkThumbnail(choice, id)
+    await updateWorkout(page, () => choice.click())
+    await checkThumbnail(rows.nth(index), id)
+  }
+
+  const actions = rows.first().getByRole('button', { name: 'Действия упражнения' })
+  await actions.click()
+  await button(page, 'Заменить упражнение').click()
+  const replacePicker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
+  await replacePicker.getByRole('searchbox').fill(dumbbellName)
+  await checkThumbnail(replacePicker.getByRole('button', { name: new RegExp(`^${dumbbellName}`) }), dumbbellId)
+
+  // Replacing with a personal exercise must not keep the previous preset image.
+  await replacePicker.getByRole('button', { name: 'Создать личное упражнение', exact: true }).click()
+  const create = page.getByRole('dialog', { name: 'Создать личное упражнение' })
+  const personalName = 'Личный вариант жима'
+  await create.getByLabel('Название', { exact: true }).fill(personalName)
+  await create.getByLabel('Категория', { exact: true }).selectOption({ label: 'Грудь' })
+  await create.getByLabel('Тип упражнения', { exact: true }).selectOption('strength')
+  await updateWorkout(page, () => create.getByRole('button', { name: 'Сохранить', exact: true }).click())
+  await expect(rows.first().getByRole('heading', { name: personalName })).toBeVisible()
+  await expect(rows.first().locator('.exercise-thumbnail [data-icon="dumbbell"]')).toBeVisible()
+  await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(rows.first().getByRole('heading', { name: personalName })).toBeVisible()
+  await expect(rows.first().locator('.exercise-thumbnail [data-icon="dumbbell"]')).toBeVisible()
+  await expect(rows.first().locator('.exercise-thumbnail img')).toHaveCount(0)
+
+  // Restore the original exercise to check that switching UUIDs restores the image.
+  await actions.click()
+  await button(page, 'Заменить упражнение').click()
+  await replacePicker.getByRole('searchbox').fill(barbellName)
+  const originalChoice = replacePicker.getByRole('button', { name: new RegExp(`^${barbellName}`) })
+  await checkThumbnail(originalChoice, barbellId)
+  await updateWorkout(page, () => originalChoice.click())
+  await checkThumbnail(rows.first(), barbellId)
+
+  await rows.first().getByRole('button', { name: barbellName, exact: true }).click()
+  const detail = page.getByRole('dialog', { name: `Упражнение: ${barbellName}` })
+  await checkThumbnail(detail.getByRole('region', { name: 'Альтернативные упражнения' }).getByRole('button', { name: dumbbellName, exact: true }), dumbbellId)
+  await button(page, 'Закрыть').click()
+
+  // Reload a saved workout: the same UUIDs must resolve to the same images.
+  await page.reload()
+  await expect(rows).toHaveCount(samples.length)
+  for (const [index, [id]] of samples.entries()) await checkThumbnail(rows.nth(index), id)
+
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode)
+    for (const [width, height] of widths) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      await page.screenshot({ path: info.outputPath(`exercise-thumbnails-editor-${mode}-${width}.png`) })
+    }
+    const audit = await new AxeBuilder({ page }).withTags(tags).analyze()
+    expect(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([])
+  }
+  expect(mediaRequests).toEqual([])
+  expect(errors).toEqual([])
+})

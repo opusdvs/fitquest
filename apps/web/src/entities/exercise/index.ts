@@ -8,3 +8,4 @@ export {
 export { ExerciseFiltersPanel, FavoriteButton, exerciseMetadata } from './catalog'
 export { ExerciseHistoryList, HistoryEntry } from './history'
 export { ExerciseDetailsContent, ExerciseDetailsDialog, isExerciseId, isExerciseUnavailable } from './details'
+export { ExerciseThumbnail } from './thumbnail'
