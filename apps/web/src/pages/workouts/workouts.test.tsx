@@ -57,7 +57,8 @@ function pages(path = '/workouts', overrides: Partial<WorkoutApi> = {}, cachedWo
     listCategories: vi.fn(async () => []),
     listExercises: vi.fn(async () => []),
     listExerciseHistory: vi.fn(async () => ({ items: [] })),
-    createExercise: vi.fn(async body => ({ ...body, id: 'new', scope: 'personal' })),
+    createExercise: vi.fn(async body => ({ ...body, id: 'new', scope: 'personal', alternatives: body.alternatives ?? [], equipment: body.equipment ?? [], favorite: false })),
+    setFavorite: vi.fn(async () => undefined),
   }
   const router = createMemoryRouter([
     { path: '/workouts', element: <WorkoutHistoryPage api={api} timeZone="Europe/Moscow" /> },

@@ -181,8 +181,32 @@ paths:
       summary: Получить доступные упражнения
       description: >-
         Возвращает предустановленные и личные упражнения текущего пользователя.
+        Все заданные фильтры должны совпасть.
       parameters:
         - $ref: '#/components/parameters/CategoryFilter'
+        - name: q
+          in: query
+          description: Поиск по названию или альтернативным названиям без учёта регистра и различий е/ё, с нормализацией пробелов.
+          schema:
+            type: string
+            maxLength: 120
+        - name: equipment
+          in: query
+          schema:
+            $ref: '#/components/schemas/ExerciseEquipment'
+        - name: type
+          in: query
+          schema:
+            $ref: '#/components/schemas/ExerciseType'
+        - name: movementType
+          in: query
+          schema:
+            $ref: '#/components/schemas/ExerciseMovementType'
+        - name: favoritesOnly
+          in: query
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           $ref: '#/components/responses/Exercises'
@@ -213,6 +237,64 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /exercises/{exerciseId}/favorite:
+    parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Identifier'
+    put:
+      operationId: addExerciseFavorite
+      tags: [Exercises]
+      summary: Добавить упражнение в избранное
+      description: Повторный запрос возвращает 204. Недоступное упражнение возвращает 404.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          description: Избранное обновлено.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: removeExerciseFavorite
+      tags: [Exercises]
+      summary: Удалить упражнение из избранного
+      description: Повторный запрос возвращает 204. Недоступное упражнение возвращает 404.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          description: Избранное обновлено.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -435,7 +517,7 @@ components:
       description: Ограничить выборку категорией. Для неизвестной категории список пуст.
       schema:
         $ref: '#/components/schemas/Identifier'
-      example: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+      example: '37a54358-a572-509e-8bfe-47d366934cb5'
     HistoryLimit:
       name: limit
       in: query
@@ -530,12 +612,13 @@ components:
             timeZone: Europe/Vilnius
     CreateExercise:
       required: true
+      description: Максимальный размер JSON-тела составляет 32 КиБ.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/CreateExerciseInput'
           example:
-            categoryId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+            categoryId: '37a54358-a572-509e-8bfe-47d366934cb5'
             name: Жим гантелей
             type: strength
     CreateWorkout:
@@ -548,10 +631,10 @@ components:
           example:
             startedAt: '2026-11-30T22:15:00+02:00'
             exercises:
-              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0042'
+              - exerciseId: '50fcfdbe-c90f-5eef-bc04-cc794b1f0330'
                 sets:
                   - {type: strength, repetitions: 10, weightGrams: 12500}
-              - exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0046'
+              - exerciseId: '31114a1c-91db-5f94-9012-4c057336f45c'
                 sets:
                   - {type: cardio, durationSeconds: 1800, distanceMeters: 4000}
     ReplaceWorkout:
@@ -565,7 +648,7 @@ components:
             startedAt: '2026-11-30T22:15:00+02:00'
             exercises:
               - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0031'
-                exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0042'
+                exerciseId: '50fcfdbe-c90f-5eef-bc04-cc794b1f0330'
                 sets:
                   - {type: strength, repetitions: 12, weightGrams: 12500}
   schemas:
@@ -667,6 +750,25 @@ components:
     ExerciseType:
       type: string
       enum: [strength, cardio]
+    ExerciseEquipment:
+      type: string
+      enum: [barbell, dumbbell, kettlebell, machine, cable, smith, band, bodyweight]
+    ExerciseMovementType:
+      type: string
+      enum: [single_joint, multi_joint]
+    ExerciseAlternatives:
+      type: array
+      maxItems: 10
+      uniqueItems: true
+      description: Названия отличаются друг от друга и от основного после нормализации пробелов, регистра и е/ё.
+      items:
+        $ref: '#/components/schemas/ExerciseName'
+    ExerciseEquipmentList:
+      type: array
+      maxItems: 8
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/ExerciseEquipment'
     ExerciseName:
       type: string
       minLength: 1
@@ -683,9 +785,16 @@ components:
           $ref: '#/components/schemas/ExerciseName'
         type:
           $ref: '#/components/schemas/ExerciseType'
+        alternatives:
+          $ref: '#/components/schemas/ExerciseAlternatives'
+        equipment:
+          $ref: '#/components/schemas/ExerciseEquipmentList'
+        movementType:
+          $ref: '#/components/schemas/ExerciseMovementType'
+          description: Не задаётся для кардио.
     Exercise:
       type: object
-      required: [id, categoryId, name, type, scope]
+      required: [id, categoryId, name, type, scope, alternatives, equipment, favorite]
       properties:
         id:
           $ref: '#/components/schemas/Identifier'
@@ -699,6 +808,15 @@ components:
           type: string
           enum: [preset, personal]
           description: Источник упражнения, общий каталог или личный каталог текущего пользователя.
+        alternatives:
+          $ref: '#/components/schemas/ExerciseAlternatives'
+        equipment:
+          $ref: '#/components/schemas/ExerciseEquipmentList'
+        movementType:
+          $ref: '#/components/schemas/ExerciseMovementType'
+        favorite:
+          type: boolean
+          description: Упражнение в избранном текущего пользователя.
     StrengthSet:
       type: object
       additionalProperties: false
@@ -950,13 +1068,13 @@ components:
         startedAt: '2026-11-30T20:15:00Z'
         exercises:
           - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0031'
-            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0042'
-            name: Жим гантелей
+            exerciseId: '50fcfdbe-c90f-5eef-bc04-cc794b1f0330'
+            name: Жим гантелей лёжа
             type: strength
             sets:
               - {type: strength, repetitions: 10, weightGrams: 12500}
           - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0032'
-            exerciseId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0046'
+            exerciseId: '31114a1c-91db-5f94-9012-4c057336f45c'
             name: Бег
             type: cardio
             sets:
@@ -1029,9 +1147,9 @@ components:
             items:
               $ref: '#/components/schemas/ExerciseCategory'
           example:
-            - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
-              code: upper-body
-              name: Верх тела
+            - id: '37a54358-a572-509e-8bfe-47d366934cb5'
+              code: chest
+              name: Грудь
     Exercises:
       description: Доступные упражнения. При отсутствии результатов возвращается пустой массив.
       headers:
@@ -1046,11 +1164,15 @@ components:
             items:
               $ref: '#/components/schemas/Exercise'
           example:
-            - id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
-              categoryId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
-              name: Жим гантелей
+            - id: '50fcfdbe-c90f-5eef-bc04-cc794b1f0330'
+              categoryId: '37a54358-a572-509e-8bfe-47d366934cb5'
+              name: Жим гантелей лёжа
               type: strength
-              scope: personal
+              scope: preset
+              alternatives: [Жим гантелей, Dumbbell bench press]
+              equipment: [dumbbell]
+              movementType: multi_joint
+              favorite: false
     ExerciseCreated:
       description: Личное упражнение создано.
       headers:
@@ -1064,10 +1186,13 @@ components:
             $ref: '#/components/schemas/Exercise'
           example:
             id: '38f6197a-d7a3-479c-b99b-e9ed0d7f0021'
-            categoryId: '38f6197a-d7a3-479c-b99b-e9ed0d7f0020'
+            categoryId: '37a54358-a572-509e-8bfe-47d366934cb5'
             name: Жим гантелей
             type: strength
             scope: personal
+            alternatives: []
+            equipment: []
+            favorite: false
     ExerciseHistory:
       description: Страница истории выполнения упражнения.
       headers:

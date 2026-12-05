@@ -55,7 +55,7 @@ async function createExercise(page: Page) {
   await button(page, 'Создать личное упражнение').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Название', { exact: true }).fill(name)
-  await dialog.getByLabel('Категория', { exact: true }).selectOption({ label: 'Верх тела' })
+  await dialog.getByLabel('Категория', { exact: true }).selectOption({ label: 'Грудь' })
   await dialog.getByLabel('Тип упражнения', { exact: true }).selectOption({ label: 'Силовое' })
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(dialog).not.toBeVisible()

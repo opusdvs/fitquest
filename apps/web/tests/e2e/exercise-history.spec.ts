@@ -15,7 +15,7 @@ for (const width of [390, 1440]) {
     const headers = { origin, authorization: `Bearer ${(await login.json()).accessToken}` }
     const catalog = await page.request.get('/api/v1/exercise-categories', { headers })
     const categoryId = (await catalog.json())[0].id
-    const name = 'Жим гантелей сидя'
+    const name = 'Личный жим гантелей сидя'
     const exercise = await page.request.post('/api/v1/exercises', { headers, data: { categoryId, name, type: 'strength' } })
     expect(exercise.status()).toBe(201)
     const exerciseId = (await exercise.json()).id

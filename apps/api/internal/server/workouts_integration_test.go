@@ -24,8 +24,8 @@ import (
 )
 
 const (
-	strengthExerciseID = "38f6197a-d7a3-479c-b99b-e9ed0d7f0042"
-	cardioExerciseID   = "38f6197a-d7a3-479c-b99b-e9ed0d7f0046"
+	strengthExerciseID = "50fcfdbe-c90f-5eef-bc04-cc794b1f0330"
+	cardioExerciseID   = "31114a1c-91db-5f94-9012-4c057336f45c"
 	workoutTime        = "2026-11-30T22:15:00.123456+02:00"
 	strengthSet        = `{"type":"strength","repetitions":10,"weightGrams":0}`
 	cardioSets         = `{"type":"cardio","durationSeconds":1},{"type":"cardio","durationSeconds":604800,"distanceMeters":0}`

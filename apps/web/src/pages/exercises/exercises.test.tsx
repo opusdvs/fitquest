@@ -13,8 +13,8 @@ const categories: ExerciseCategory[] = [
   { id: upper, code: 'upper', name: 'Верх тела' },
   { id: cardio, code: 'cardio', name: 'Кардио' },
 ]
-const preset: Exercise = { id: 'preset', name: 'Жим гантелей', type: 'strength', categoryId: upper, scope: 'preset' }
-const personal: Exercise = { id: 'personal', name: 'Ходьба', type: 'cardio', categoryId: cardio, scope: 'personal' }
+const preset: Exercise = { id: 'preset', name: 'Жим гантелей', type: 'strength', categoryId: upper, scope: 'preset', alternatives: ['Жим лёжа'], equipment: ['dumbbell'], movementType: 'multi_joint', favorite: false }
+const personal: Exercise = { id: 'personal', name: 'Ходьба', type: 'cardio', categoryId: cardio, scope: 'personal', alternatives: [], equipment: ['bodyweight'], favorite: false }
 
 // JSDOM does not implement native modal methods; browser behavior is covered by E2E.
 beforeAll(() => {
@@ -31,16 +31,23 @@ function Location() {
 }
 
 function catalog(path = '/exercises', overrides: Partial<ExerciseApi> = {}) {
-  const items = [preset, personal]
+  let items = [{ ...preset }, { ...personal }]
   const api: ExerciseApi = {
     listCategories: vi.fn(async () => categories),
-    listExercises: vi.fn(async categoryId => items.filter(item => !categoryId || item.categoryId === categoryId)),
+    listExercises: vi.fn(async filters => items.filter(item =>
+      (!filters.categoryId || item.categoryId === filters.categoryId) &&
+      (!filters.q || [item.name, ...item.alternatives].some(name => name.toLowerCase().includes(filters.q?.toLowerCase() ?? ''))) &&
+      (!filters.equipment || item.equipment.includes(filters.equipment)) &&
+      (!filters.type || item.type === filters.type) &&
+      (!filters.movementType || item.movementType === filters.movementType) &&
+      (!filters.favoritesOnly || item.favorite))),
     listExerciseHistory: vi.fn(async () => ({ items: [] })),
     createExercise: vi.fn(async body => {
-      const exercise: Exercise = { ...body, id: 'created', scope: 'personal' }
+      const exercise: Exercise = { ...body, id: 'created', scope: 'personal', alternatives: body.alternatives ?? [], equipment: body.equipment ?? [], favorite: false }
       items.push(exercise)
       return exercise
     }),
+    setFavorite: vi.fn(async (id, favorite) => { items = items.map(item => item.id === id ? { ...item, favorite } : item) }),
     ...overrides,
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -67,12 +74,13 @@ describe('exercise catalog', () => {
     catalog()
     expect(await screen.findAllByText(preset.name)).not.toHaveLength(0)
     expect(screen.getAllByText(personal.name)).not.toHaveLength(0)
-    expect(screen.getByRole('button', { name: 'Все категории' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: 'Кардио' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Фильтры' }))
+    expect((screen.getByLabelText('Категория') as HTMLSelectElement).value).toBe('')
+    fireEvent.change(screen.getByLabelText('Категория'), { target: { value: cardio } })
     await waitFor(() => expect(screen.queryAllByText(preset.name)).toHaveLength(0))
     expect(screen.getByLabelText('URL').textContent).toBe(`?categoryId=${cardio}`)
-    expect(screen.getByRole('button', { name: 'Кардио' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: 'Все категории' }))
+    expect((screen.getByLabelText('Категория') as HTMLSelectElement).value).toBe(cardio)
+    fireEvent.change(screen.getByLabelText('Категория'), { target: { value: '' } })
     expect(await screen.findAllByText(preset.name)).not.toHaveLength(0)
   })
 
@@ -80,15 +88,69 @@ describe('exercise catalog', () => {
     const api = catalog('/exercises?categoryId=invalid')
     await screen.findAllByText(preset.name)
     expect(screen.getByLabelText('URL').textContent).toBe('')
-    expect(api.listExercises).toHaveBeenCalledWith(undefined, expect.any(AbortSignal))
+    expect(api.listExercises).toHaveBeenCalledWith(expect.objectContaining({ categoryId: undefined }), expect.any(AbortSignal))
   })
 
   it('preserves a valid unknown filter and offers reset', async () => {
     catalog(`/exercises?categoryId=${unknown}`)
-    expect(await screen.findByText('В этой категории нет упражнений')).toBeTruthy()
+    expect(await screen.findByText('По вашему запросу ничего не найдено')).toBeTruthy()
     expect(screen.getByLabelText('URL').textContent).toBe(`?categoryId=${unknown}`)
-    fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтр' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
     expect(await screen.findAllByText(preset.name)).not.toHaveLength(0)
+  })
+
+  it('combines search and catalog filters and clears them all', async () => {
+    const api = catalog()
+    await screen.findByText(preset.name)
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Поиск упражнений' }), { target: { value: 'Жим лёжа' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Фильтры' }))
+    fireEvent.change(screen.getByLabelText('Категория'), { target: { value: upper } })
+    fireEvent.change(screen.getByLabelText('Оборудование'), { target: { value: 'dumbbell' } })
+    fireEvent.change(screen.getByLabelText('Тип упражнения'), { target: { value: 'strength' } })
+    fireEvent.change(screen.getByLabelText('Характер упражнения'), { target: { value: 'multi_joint' } })
+    await screen.findByText('Найдено: 1')
+    expect(screen.getByText(preset.name)).toBeTruthy()
+    expect(screen.queryByText(personal.name)).toBeNull()
+    await waitFor(() => expect(api.listExercises).toHaveBeenCalledWith({
+      q: 'Жим лёжа', categoryId: upper, equipment: 'dumbbell', type: 'strength', movementType: 'multi_joint',
+      favoritesOnly: undefined,
+    }, expect.any(AbortSignal)))
+    const params = new URLSearchParams(screen.getByLabelText('URL').textContent ?? '')
+    expect(params.get('q')).toBe('Жим лёжа')
+    expect(params.get('equipment')).toBe('dumbbell')
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
+    await screen.findByText('Найдено: 2')
+    expect(screen.getByLabelText('URL').textContent).toBe('')
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('')
+  })
+
+  it('updates a favorite, filters the list, and restores focus after removal', async () => {
+    const api = catalog()
+    const favorite = await screen.findByRole('button', { name: `Избранное: ${preset.name}` })
+    expect(favorite.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(favorite)
+    await waitFor(() => expect(favorite.getAttribute('aria-pressed')).toBe('true'))
+    expect(api.setFavorite).toHaveBeenCalledWith(preset.id, true)
+    fireEvent.click(screen.getByRole('button', { name: 'Избранное' }))
+    await screen.findByText('Найдено: 1')
+    expect(screen.queryByText(personal.name)).toBeNull()
+    const remove = await screen.findByRole('button', { name: `Избранное: ${preset.name}` })
+    remove.focus()
+    fireEvent.click(remove)
+    await screen.findByText('По вашему запросу ничего не найдено')
+    expect(api.setFavorite).toHaveBeenCalledWith(preset.id, false)
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'))
+  })
+
+  it('keeps a failed favorite change available for retry', async () => {
+    const setFavorite = vi.fn().mockRejectedValue(new ApiError(500, undefined))
+    catalog('/exercises', { setFavorite })
+    const favorite = await screen.findByRole('button', { name: `Избранное: ${preset.name}` })
+    fireEvent.click(favorite)
+    expect(await screen.findByText('Не удалось изменить избранное. Повторите попытку.')).toBeTruthy()
+    expect(favorite.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(favorite)
+    await waitFor(() => expect(setFavorite).toHaveBeenCalledTimes(2))
   })
 
   it('retries reading failures', async () => {
@@ -98,6 +160,7 @@ describe('exercise catalog', () => {
     catalog('/exercises', { listExercises })
     expect(await screen.findByText('Не удалось загрузить каталог')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Упражнения' }))
     expect(await screen.findAllByText(preset.name)).not.toHaveLength(0)
   })
 
@@ -123,6 +186,66 @@ describe('exercise catalog', () => {
     expect(api.createExercise).toHaveBeenCalledWith({ name: 'Новое упражнение', categoryId: cardio, type: 'cardio' })
     expect(await screen.findAllByText('Новое упражнение')).not.toHaveLength(0)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('validates duplicate alternative names and submits optional metadata', async () => {
+    const api = catalog()
+    const form = await openForm()
+    fillForm(form, 'Новый жим', upper, 'strength')
+    fireEvent.click(form.getByRole('button', { name: 'Дополнительные сведения' }))
+    const aliases = form.getByLabelText('Альтернативные названия')
+    fireEvent.change(aliases, { target: { value: 'Новый ЖИМ, Жим новый' } })
+    fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
+    expect(form.getByText('Названия не должны повторяться.')).toBeTruthy()
+    expect(document.activeElement).toBe(aliases)
+    expect(api.createExercise).not.toHaveBeenCalled()
+    fireEvent.change(aliases, { target: { value: '  Жим новый, Второй жим  ' } })
+    fireEvent.click(form.getByRole('checkbox', { name: 'Штанга' }))
+    fireEvent.click(form.getByRole('checkbox', { name: 'Гантели' }))
+    fireEvent.change(form.getByLabelText('Характер упражнения'), { target: { value: 'multi_joint' } })
+    fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
+    await screen.findByText('Упражнение добавлено.')
+    expect(api.createExercise).toHaveBeenCalledWith({
+      name: 'Новый жим', categoryId: upper, type: 'strength', alternatives: ['Жим новый', 'Второй жим'],
+      equipment: ['barbell', 'dumbbell'], movementType: 'multi_joint',
+    })
+  })
+
+  it('associates an equipment error with the focused checkbox and its group', async () => {
+    const message = 'Проверьте оборудование.'
+    catalog('/exercises', {
+      createExercise: vi.fn().mockRejectedValue(new ApiError(422, {
+        code: 'validation_failed', message: 'Проверьте поля.', requestId: 'req',
+        fieldErrors: [{ location: 'body', field: '/equipment/0', message }],
+      })),
+    })
+    const form = await openForm()
+    fillForm(form, 'Упражнение', upper, 'strength')
+    fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
+    const error = await form.findByText(message)
+    const group = form.getByRole('group', { name: 'Оборудование' })
+    const first = form.getByRole('checkbox', { name: 'Штанга' })
+    await waitFor(() => expect(document.activeElement).toBe(first))
+    expect(group.getAttribute('aria-invalid')).toBe('true')
+    expect(first.getAttribute('aria-invalid')).toBe('true')
+    expect(group.getAttribute('aria-describedby')).toBe(error.id)
+    expect(first.getAttribute('aria-describedby')).toBe(error.id)
+    fireEvent.click(first)
+    expect(form.queryByText(message)).toBeNull()
+    expect(first.getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('omits movement type when the user switches a personal exercise to cardio', async () => {
+    const api = catalog()
+    const form = await openForm()
+    fillForm(form, 'Новое кардио', cardio, 'strength')
+    fireEvent.click(form.getByRole('button', { name: 'Дополнительные сведения' }))
+    fireEvent.change(form.getByLabelText('Характер упражнения'), { target: { value: 'multi_joint' } })
+    fireEvent.change(form.getByLabelText('Тип упражнения'), { target: { value: 'cardio' } })
+    expect(form.queryByLabelText('Характер упражнения')).toBeNull()
+    fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
+    await screen.findByText('Упражнение добавлено.')
+    expect(api.createExercise).toHaveBeenCalledWith({ name: 'Новое кардио', categoryId: cardio, type: 'cardio' })
   })
 
   it('preserves filter and explains when the created item is hidden', async () => {

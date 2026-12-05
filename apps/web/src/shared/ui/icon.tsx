@@ -15,6 +15,8 @@ type IconName =
   | 'pencil'
   | 'history'
   | 'loader-circle'
+  | 'star'
+  | 'star-filled'
   | 'trash-2'
   | 'user-round'
 

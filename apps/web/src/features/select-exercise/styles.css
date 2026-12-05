@@ -24,3 +24,16 @@
     inline-size: calc(100% - 2 * var(--fq-space-page-compact));
   }
 }
+
+.workout-picker__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fq-space-inline-standard);
+}
+
+.workout-picker__list {
+  max-block-size: 45dvb;
+  overflow-y: auto;
+  padding: var(--fq-space-inline-tight);
+  min-inline-size: 0;
+}

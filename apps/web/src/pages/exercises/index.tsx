@@ -1,43 +1,69 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { exerciseScopeLabels, exerciseTypeLabels, useExerciseCategories, useExercises, type ExerciseApi } from '../../entities/exercise'
+import {
+  ExerciseFiltersPanel, FavoriteButton, exerciseEquipmentLabels, exerciseMetadata, exerciseMovementLabels,
+  exerciseTypeLabels, hasExerciseFilters, useExerciseCategories, useExercises, type ExerciseApi,
+} from '../../entities/exercise'
 import { CreateExerciseDialog } from '../../features/create-exercise'
-import type { Exercise, ExerciseCategory } from '../../shared/api'
-import { Button, ContentState, ListRow, Notice, TableHeader, TableRow } from '../../shared/ui'
+import type { Exercise, ExerciseCategory, ExerciseFilters } from '../../shared/api'
+import { Button, ContentState, ListRow, Notice } from '../../shared/ui'
 import './styles.css'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+function validValue<T extends string>(value: string | null, labels: Record<T, string>): T | undefined {
+  return value && Object.hasOwn(labels, value) ? value as T : undefined
+}
+
+function readFilters(params: URLSearchParams): ExerciseFilters {
+  const category = params.get('categoryId')
+  const type = validValue(params.get('type'), exerciseTypeLabels)
+  return {
+    q: Array.from(params.get('q')?.replaceAll('\0', '') ?? '').slice(0, 120).join('') || undefined,
+    categoryId: category && uuidPattern.test(category) ? category.toLowerCase() : undefined,
+    equipment: validValue(params.get('equipment'), exerciseEquipmentLabels),
+    type,
+    movementType: type === 'cardio' ? undefined : validValue(params.get('movementType'), exerciseMovementLabels),
+    favoritesOnly: params.get('favoritesOnly') === 'true' ? true : undefined,
+  }
+}
+
+function filterParams(filters: ExerciseFilters) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== false && value !== '') params.set(key, String(value))
+  }
+  return params
+}
+
 export function ExercisesPage({ api }: { api: ExerciseApi }) {
   const [params, setParams] = useSearchParams()
-  const rawCategory = params.get('categoryId')
-  const categoryId = rawCategory && uuidPattern.test(rawCategory) ? rawCategory.toLowerCase() : undefined
+  const filters = readFilters(params)
+  const canonicalParams = filterParams(filters).toString()
+  const rawParams = params.toString()
   const categoriesQuery = useExerciseCategories(api)
-  const exercisesQuery = useExercises(api, categoryId)
+  const exercisesQuery = useExercises(api, filters)
   const categories = categoriesQuery.data ?? []
   const exercises = exercisesQuery.data ?? []
   const [dialogOpen, setDialogOpen] = useState(false)
   const [created, setCreated] = useState<Exercise>()
   const createRef = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (rawCategory !== null && !categoryId) {
-      setParams(previous => {
-        const next = new URLSearchParams(previous)
-        next.delete('categoryId')
-        return next
-      }, { replace: true })
-    }
-  }, [rawCategory, categoryId, setParams])
+    if (rawParams !== canonicalParams) setParams(canonicalParams, { replace: true })
+  }, [rawParams, canonicalParams, setParams])
 
-  function selectCategory(id?: string) {
-    setParams(previous => {
-      const next = new URLSearchParams(previous)
-      if (id) next.set('categoryId', id)
-      else next.delete('categoryId')
-      return next
-    })
+  function selectFilters(next: ExerciseFilters) {
+    const nextParams = filterParams(next)
+    const prevWithoutSearch = filterParams(filters)
+    const nextWithoutSearch = filterParams(next)
+    prevWithoutSearch.delete('q')
+    nextWithoutSearch.delete('q')
+    const onlySearchChanged = prevWithoutSearch.toString() === nextWithoutSearch.toString()
+    // Commit URL filters before a subsequent input event can reuse the previous selection.
+    setParams(nextParams, { replace: onlySearchChanged, flushSync: true })
   }
 
   function closeDialog() {
@@ -54,8 +80,11 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
   const readingError = categoriesQuery.isError || exercisesQuery.isError
   const hasData = categoriesQuery.data !== undefined && exercisesQuery.data !== undefined
   const refreshing = !loading && (categoriesQuery.isFetching || exercisesQuery.isFetching)
+  const filtered = hasExerciseFilters(filters)
+  const reset = () => { selectFilters({}); searchRef.current?.focus() }
 
   function retry() {
+    headingRef.current?.focus()
     if (categoriesQuery.isError) void categoriesQuery.refetch()
     if (exercisesQuery.isError) void exercisesQuery.refetch()
   }
@@ -69,22 +98,15 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
       </div>
       {created && (
         <Notice tone="success">
-          Упражнение добавлено.{categoryId && created.categoryId !== categoryId && ` Найдите его в категории «${categories.find(category => category.id === created.categoryId)?.name ?? 'Все категории'}».`}
+          Упражнение добавлено.
+          {filters.categoryId && created.categoryId !== filters.categoryId
+            ? ` Найдите его в категории «${categories.find(category => category.id === created.categoryId)?.name ?? 'Все категории'}».`
+            : filtered && hasData && !refreshing && !readingError && !exercises.some(item => item.id === created.id)
+              ? ' Сбросьте фильтры, чтобы увидеть его.' : ''}
         </Notice>
       )}
-      {categoriesQuery.data && categories.length > 0 && (
-        <fieldset className="exercise-catalog-filter">
-          <legend>Категории</legend>
-          <div className="exercise-catalog-categories">
-            <Button tone={!categoryId ? 'primary' : 'secondary'} aria-pressed={!categoryId}
-              onClick={() => selectCategory()}>Все категории</Button>
-            {categories.map(category => (
-              <Button key={category.id} tone={category.id === categoryId ? 'primary' : 'secondary'}
-                aria-pressed={category.id === categoryId} onClick={() => selectCategory(category.id)}>{category.name}</Button>
-            ))}
-          </div>
-        </fieldset>
-      )}
+      <ExerciseFiltersPanel filters={filters} categories={categories} searchRef={searchRef}
+        disabled={categoriesQuery.isPending || categoriesQuery.isError} onChange={selectFilters} />
       {loading && <ContentState state="loading" title="Загружаем упражнения…" />}
       {readingError && <ContentState state={hasData ? 'refresh-error' : 'error'} title="Не удалось загрузить каталог"
         message="Попробуйте ещё раз." action={<Button tone="secondary" onClick={retry}>Повторить</Button>} />}
@@ -93,48 +115,38 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
         <ContentState state="empty" title="Нет доступных категорий" message="Без категории создать упражнение не получится." />
       )}
       {hasData && !readingError && categories.length > 0 && exercises.length === 0 && (
-        <ContentState state="empty" title={categoryId ? 'В этой категории нет упражнений' : 'Нет упражнений'}
-          message={categoryId ? 'Выберите другую категорию или сбросьте фильтр.' : 'Создайте личное упражнение.'}
-          action={categoryId && <Button tone="secondary" onClick={() => selectCategory()}>Сбросить фильтр</Button>} />
+        <ContentState state="empty" title={filtered ? 'По вашему запросу ничего не найдено' : 'Нет упражнений'}
+          message={filtered ? 'Измените запрос или сбросьте фильтры.' : 'Создайте личное упражнение.'} />
       )}
-      {hasData && exercises.length > 0 && <ExerciseList exercises={exercises} categories={categories} />}
+      {hasData && <p role="status" className="exercise-catalog-status">Найдено: {exercises.length}</p>}
+      {hasData && exercises.length > 0 && <ExerciseList api={api} exercises={exercises} categories={categories}
+        onFavoriteRemoved={filters.favoritesOnly ? () => searchRef.current?.focus() : undefined} />}
       {dialogOpen && <CreateExerciseDialog api={api} categories={categories}
-        initialCategoryId={categories.some(category => category.id === categoryId) ? categoryId : undefined}
+        initialCategoryId={categories.some(category => category.id === filters.categoryId) ? filters.categoryId : undefined}
         categoriesFetching={categoriesQuery.isFetching} categoriesError={categoriesQuery.isError}
         retryCategories={() => void categoriesQuery.refetch()}
         onClose={closeDialog} onCreated={exercise => { setCreated(exercise); closeDialog() }} />}
+      {filtered && hasData && exercises.length === 0 && !readingError &&
+        <Button tone="text" onClick={reset} className="exercise-catalog-empty-reset">Показать все упражнения</Button>}
     </section>
   )
 }
 
-function ExerciseList({ exercises, categories }: { exercises: Exercise[]; categories: ExerciseCategory[] }) {
+function ExerciseList({ api, exercises, categories, onFavoriteRemoved }: {
+  api: ExerciseApi
+  exercises: Exercise[]
+  categories: ExerciseCategory[]
+  onFavoriteRemoved?: () => void
+}) {
   const titles = new Map(categories.map(category => [category.id, category.name]))
   return (
-    <>
-      <ul className="exercise-catalog-list" aria-label="Упражнения">
-        {exercises.map(exercise => (
-          <li key={exercise.id}>
-            <ListRow title={exercise.name} metadata={[
-              titles.get(exercise.categoryId) ?? 'Неизвестная категория',
-              exerciseTypeLabels[exercise.type], exerciseScopeLabels[exercise.scope],
-            ].join(' · ')} />
-          </li>
-        ))}
-      </ul>
-      <table className="exercise-catalog-table" aria-label="Упражнения">
-        <colgroup><col /><col className="exercise-catalog-category-col" /><col className="exercise-catalog-type-col" /><col className="exercise-catalog-scope-col" /></colgroup>
-        <thead>
-          <tr><TableHeader>Упражнение</TableHeader><TableHeader>Категория</TableHeader><TableHeader>Тип</TableHeader><TableHeader>Каталог</TableHeader></tr>
-        </thead>
-        <tbody>
-          {exercises.map(exercise => (
-            <TableRow key={exercise.id}>
-              <td>{exercise.name}</td><td>{titles.get(exercise.categoryId) ?? 'Неизвестная категория'}</td>
-              <td>{exerciseTypeLabels[exercise.type]}</td><td>{exerciseScopeLabels[exercise.scope]}</td>
-            </TableRow>
-          ))}
-        </tbody>
-      </table>
-    </>
+    <ul className="exercise-catalog-list" aria-label="Упражнения">
+      {exercises.map(exercise => (
+        <li className="exercise-result-row" key={exercise.id}>
+          <ListRow title={exercise.name} metadata={exerciseMetadata(exercise, titles.get(exercise.categoryId))} />
+          <FavoriteButton api={api} item={exercise} onRemoved={onFavoriteRemoved} />
+        </li>
+      ))}
+    </ul>
   )
 }

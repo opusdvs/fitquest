@@ -39,7 +39,7 @@ describe('workout draft', () => {
 
   it('preserves snapshot when selecting same exercise and resets sets on changing type', () => {
     const [entry] = initExercises(workout)
-    const same = { id: 'strength', name: 'Новое название', type: 'cardio' as const, categoryId: 'category', scope: 'preset' as const }
+    const same = { id: 'strength', name: 'Новое название', type: 'cardio' as const, categoryId: 'category', scope: 'preset' as const, alternatives: [], equipment: [], favorite: false }
     expect(replaceExercise(entry, same)).toBe(entry)
     const replacement = replaceExercise(entry, { ...same, id: 'other' })
     expect(replacement.id).toBe(entry.id)

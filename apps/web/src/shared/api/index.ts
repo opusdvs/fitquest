@@ -4,6 +4,9 @@ export type Profile = components['schemas']['Profile']
 export type Credentials = components['schemas']['LoginInput']
 export type ExerciseCategory = components['schemas']['ExerciseCategory']
 export type Exercise = components['schemas']['Exercise']
+export type ExerciseFilters = NonNullable<operations['listExercises']['parameters']['query']>
+export type ExerciseEquipment = components['schemas']['ExerciseEquipment']
+export type ExerciseMovementType = components['schemas']['ExerciseMovementType']
 export type ExerciseHistory = components['schemas']['ExerciseHistory']
 export type ExerciseHistoryEntry = components['schemas']['ExerciseHistoryEntry']
 export type ExerciseHistoryQuery = NonNullable<operations['listExerciseHistory']['parameters']['query']>
@@ -70,10 +73,10 @@ export const accountApi = {
 export const exerciseApi = {
   listCategories: (token: string, signal?: AbortSignal) =>
     send(client.GET('/exercise-categories', bearer(token, signal)), 200),
-  listExercises: (categoryId: string | undefined, token: string, signal?: AbortSignal) =>
+  listExercises: (query: ExerciseFilters, token: string, signal?: AbortSignal) =>
     send(client.GET('/exercises', {
       ...bearer(token, signal),
-      params: { query: categoryId === undefined ? {} : { categoryId } },
+      params: { query },
     }), 200),
   listExerciseHistory: (exerciseId: string, query: ExerciseHistoryQuery, token: string, signal?: AbortSignal) =>
     send(client.GET('/exercises/{exerciseId}/history', {
@@ -81,6 +84,11 @@ export const exerciseApi = {
     }), 200),
   createExercise: (body: CreateExerciseInput, token: string, signal?: AbortSignal) =>
     send(client.POST('/exercises', { ...bearer(token, signal), body }), 201),
+  setFavorite: async (exerciseId: string, favorite: boolean, token: string, signal?: AbortSignal) => {
+    const options = { ...bearer(token, signal), params: { path: { exerciseId } } }
+    if (favorite) await send(client.PUT('/exercises/{exerciseId}/favorite', options), 204)
+    else await send(client.DELETE('/exercises/{exerciseId}/favorite', options), 204)
+  },
 }
 
 export const workoutApi = {
