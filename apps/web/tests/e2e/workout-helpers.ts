@@ -43,9 +43,11 @@ export async function newWorkout(page: Page, source: 'history' | 'calendar' = 'h
   return workout
 }
 
-export async function selectExercise(page: Page, name: string) {
+export async function selectExercise(page: Page, category: string, name: string) {
   await button(page, 'Добавить упражнение').click()
-  await page.getByText(name, { exact: true }).filter({ visible: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
+  await picker.getByRole('button', { name: category, exact: true }).click()
+  await picker.getByText(name, { exact: true }).click()
 }
 
 export async function readWorkout(page: Page) {

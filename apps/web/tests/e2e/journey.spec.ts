@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
-import { newWorkout, readWorkout, setButton, updateWorkout } from './workout-helpers'
+import { newWorkout, readWorkout, selectExercise, setButton, updateWorkout } from './workout-helpers'
 
 const accountsFile = process.env.FITQUEST_E2E_ACCOUNTS_FILE
 
@@ -111,8 +111,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
       await page.getByLabel('Время', { exact: true }).fill('12:15')
-      await button(page, 'Добавить упражнение').click()
-      await page.getByText(name, { exact: true }).filter({ visible: true }).click()
+      await selectExercise(page, 'Грудь', name)
       await button(page, 'Добавить подход').last().click()
       await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('12')
       await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('12,345')
@@ -121,8 +120,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('10')
       await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('20')
       await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()
-      await button(page, 'Добавить упражнение').click()
-      await page.getByText('Бег', { exact: true }).filter({ visible: true }).click()
+      await selectExercise(page, 'Кардио', 'Бег')
       await button(page, 'Добавить подход').last().click()
       await page.getByRole('dialog').getByLabel('Минуты', { exact: true }).fill('8')
       await page.getByRole('dialog').getByLabel('Секунды', { exact: true }).fill('30')
@@ -163,8 +161,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.getByRole('button', { name: /Начало тренировки/ }).click()
       await page.getByLabel('Дата', { exact: true }).fill(workoutDate)
       await page.getByLabel('Время', { exact: true }).fill('14:00')
-      await button(page, 'Добавить упражнение').click()
-      await page.getByText(name, { exact: true }).filter({ visible: true }).click()
+      await selectExercise(page, 'Грудь', name)
       await button(page, 'Добавить подход').last().click()
       await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('8')
       await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('15')

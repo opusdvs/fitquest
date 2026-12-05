@@ -37,11 +37,12 @@ export function useExerciseCategories(api: ExerciseApi) {
   })
 }
 
-export function useExercises(api: ExerciseApi, filters: ExerciseFilters) {
+export function useExercises(api: ExerciseApi, filters: ExerciseFilters, enabled = true) {
   const query = { ...filters, q: filters.q?.trim() || undefined }
   return useQuery({
     queryKey: [...exerciseQueryKey, query],
     queryFn: ({ signal }) => api.listExercises(query, signal),
+    enabled,
     retry: false,
     networkMode: 'always',
   })

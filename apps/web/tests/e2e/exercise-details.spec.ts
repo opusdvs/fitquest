@@ -202,7 +202,7 @@ test('карточка каталога, темы, создание тренир
 
   await button(page, 'Добавить упражнение').click()
   const picker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
-  await picker.getByRole('searchbox').fill('Бег на беговой дорожке')
+  await picker.getByRole('button', { name: 'Кардио', exact: true }).click()
   const cardio = 'Бег на беговой дорожке'
   await picker.getByRole('button', { name: `Подробнее: ${cardio}` }).click()
   const cardioDetail = page.getByRole('dialog', { name: `Упражнение: ${cardio}` })
@@ -266,11 +266,11 @@ test('личное упражнение без описания, ошибка д
 test('индивидуальные миниатюры в каталоге, тренировке, выборе и альтернативах', async ({ page }, info) => {
   test.setTimeout(90_000)
   const samples = [
-    ['2115e800-4a65-5a3c-8821-2a99ae99c58b', 'Жим штанги на наклонной скамье'],
-    ['f67088d3-ad7b-593c-a3cc-333f6654e92a', 'Жим гантелей на наклонной скамье'],
-    ['a5fd7b1d-dbce-51b3-ac44-c21b5681754d', 'Разведение гантелей на наклонной скамье'],
-    ['a4c49e80-f73c-5a29-b8e4-b0d60b46285c', 'Разгибание одной руки с гантелью из-за головы'],
-    ['f15eced6-e015-5b26-b734-53be3890fa56', 'Разгибание рук на верхнем блоке с канатом'],
+    ['2115e800-4a65-5a3c-8821-2a99ae99c58b', 'Жим штанги на наклонной скамье', 'Грудь'],
+    ['f67088d3-ad7b-593c-a3cc-333f6654e92a', 'Жим гантелей на наклонной скамье', 'Грудь'],
+    ['a5fd7b1d-dbce-51b3-ac44-c21b5681754d', 'Разведение гантелей на наклонной скамье', 'Грудь'],
+    ['a4c49e80-f73c-5a29-b8e4-b0d60b46285c', 'Разгибание одной руки с гантелью из-за головы', 'Трицепс'],
+    ['f15eced6-e015-5b26-b734-53be3890fa56', 'Разгибание рук на верхнем блоке с канатом', 'Трицепс'],
   ]
   const [barbellId, barbellName] = samples[0]
   const [dumbbellId, dumbbellName] = samples[1]
@@ -326,11 +326,11 @@ test('индивидуальные миниатюры в каталоге, тр�
   const rows = page.locator('[data-exercise-key]')
   await checkThumbnail(rows.first(), barbellId)
 
-  for (const [index, [id, name]] of samples.entries()) {
+  for (const [index, [id, name, category]] of samples.entries()) {
     if (!index) continue
     await button(page, 'Добавить упражнение').click()
     const picker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
-    await picker.getByRole('searchbox').fill(name)
+    await picker.getByRole('button', { name: category, exact: true }).click()
     const choice = picker.getByRole('button', { name: new RegExp(`^${name}`) })
     await checkThumbnail(choice, id)
     await updateWorkout(page, () => choice.click())
@@ -341,7 +341,7 @@ test('индивидуальные миниатюры в каталоге, тр�
   await actions.click()
   await button(page, 'Заменить упражнение').click()
   const replacePicker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
-  await replacePicker.getByRole('searchbox').fill(dumbbellName)
+  await replacePicker.getByRole('button', { name: 'Грудь', exact: true }).click()
   await checkThumbnail(replacePicker.getByRole('button', { name: new RegExp(`^${dumbbellName}`) }), dumbbellId)
 
   // Replacing with a personal exercise must not keep the previous preset image.
@@ -349,7 +349,7 @@ test('индивидуальные миниатюры в каталоге, тр�
   const create = page.getByRole('dialog', { name: 'Создать личное упражнение' })
   const personalName = 'Личный вариант жима'
   await create.getByLabel('Название', { exact: true }).fill(personalName)
-  await create.getByLabel('Категория', { exact: true }).selectOption({ label: 'Грудь' })
+  await expect(create.getByLabel('Категория', { exact: true }).locator('option:checked')).toHaveText('Грудь')
   await create.getByLabel('Тип упражнения', { exact: true }).selectOption('strength')
   await updateWorkout(page, () => create.getByRole('button', { name: 'Сохранить', exact: true }).click())
   await expect(rows.first().getByRole('heading', { name: personalName })).toBeVisible()
@@ -363,7 +363,7 @@ test('индивидуальные миниатюры в каталоге, тр�
   // Restore the original exercise to check that switching UUIDs restores the image.
   await actions.click()
   await button(page, 'Заменить упражнение').click()
-  await replacePicker.getByRole('searchbox').fill(barbellName)
+  await replacePicker.getByRole('button', { name: 'Грудь', exact: true }).click()
   const originalChoice = replacePicker.getByRole('button', { name: new RegExp(`^${barbellName}`) })
   await checkThumbnail(originalChoice, barbellId)
   await updateWorkout(page, () => originalChoice.click())

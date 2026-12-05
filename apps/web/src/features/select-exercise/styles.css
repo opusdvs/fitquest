@@ -8,14 +8,17 @@
 .workout-picker .fq-dialog {
   inline-size: min(var(--fq-size-content-intermediate), calc(100% - 2 * var(--fq-space-page-default)));
 }
+.workout-picker .fq-dialog__content {
+  container: workout-picker / inline-size;
+}
 @media (width < 1024px) {
   .workout-picker .fq-dialog {
     inline-size: min(var(--fq-size-content-intermediate), calc(100% - 2 * var(--fq-space-page-default)));
-    max-block-size: calc(100dvb - var(--fq-size-navigation-header) - 2 * var(--fq-space-stack-standard));
-    margin: calc(var(--fq-size-navigation-header) + var(--fq-space-stack-standard)) auto auto;
+    block-size: calc(100dvb - var(--fq-header-actual, var(--fq-size-navigation-header)) - 2 * var(--fq-space-stack-standard));
+    margin: calc(var(--fq-header-actual, var(--fq-size-navigation-header)) + var(--fq-space-stack-standard)) auto auto;
   }
   .workout-picker .fq-dialog::backdrop {
-    background: linear-gradient(to bottom, transparent var(--fq-size-navigation-header), var(--fq-color-bg-page) var(--fq-size-navigation-header));
+    background: linear-gradient(to bottom, transparent var(--fq-header-actual, var(--fq-size-navigation-header)), var(--fq-color-bg-page) var(--fq-header-actual, var(--fq-size-navigation-header)));
     opacity: 1;
   }
 }
@@ -31,6 +34,21 @@
   gap: var(--fq-space-inline-standard);
 }
 
+.workout-picker__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fq-space-inline-standard);
+}
+
+.workout-picker__heading {
+  margin: 0;
+  font-size: var(--fq-type-section-default-size);
+  font-weight: var(--fq-type-section-default-weight);
+  line-height: var(--fq-type-section-default-line-height);
+  min-inline-size: 0;
+}
+
 .workout-picker__list {
   max-block-size: 45dvb;
   overflow-y: auto;
@@ -40,4 +58,87 @@
 
 .workout-picker__result {
   grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.workout-picker__result .fq-list-row__content {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.workout-picker__categories {
+  max-block-size: none;
+  overflow: visible;
+}
+
+@media (width < 1024px) {
+  .workout-picker .fq-dialog__layout {
+    block-size: 100%;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .workout-picker .fq-dialog__content {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+  .workout-picker .fq-dialog__content > :not(.workout-picker__list) {
+    flex: none;
+  }
+  .workout-picker__list {
+    flex: 1;
+    min-block-size: var(--fq-size-control-min);
+    max-block-size: none;
+    overflow-y: auto;
+    align-content: start;
+  }
+
+  .workout-picker__categories {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(min-content, 1fr);
+    align-content: stretch;
+  }
+  .workout-picker__categories > li {
+    min-inline-size: 0;
+  }
+  .workout-picker__categories .fq-list-row {
+    block-size: 100%;
+  }
+  .workout-picker__categories[data-columns='measure'] {
+    grid-auto-rows: auto;
+    align-content: start;
+  }
+  .workout-picker__categories[data-columns='measure'] .fq-list-row {
+    block-size: auto;
+  }
+  @container workout-picker (width >= 16rem) {
+    .workout-picker__categories[data-columns='2'] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container workout-picker (16rem <= width < 20rem) {
+    .workout-picker__categories[data-columns='2'] .fq-list-row {
+      padding-inline: var(--fq-space-inline-tight);
+      gap: var(--fq-space-inline-tight);
+    }
+    .workout-picker__categories[data-columns='2'] .fq-icon[data-icon='star-filled'] {
+      inline-size: var(--fq-size-icon-small);
+      block-size: var(--fq-size-icon-small);
+    }
+  }
+}
+
+@media (width >= 1024px) {
+  @container workout-picker (width >= 20rem) {
+    .workout-picker__categories {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+@container workout-picker (width < 18rem) {
+  .workout-picker__result > .fq-list-row {
+    grid-column: 1 / -1;
+  }
+  .workout-picker__result > .fq-icon-button {
+    grid-column: 2;
+  }
 }
