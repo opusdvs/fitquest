@@ -50,7 +50,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.getByRole('list', { name: 'Тренировки дня' }).locator(`a[href="${path}"]`).click()
       await assertEmpty()
 
-      const added = await updateWorkout(page, () => selectExercise(page, 'Жим гантелей лёжа'))
+      const added = await updateWorkout(page, () => selectExercise(page, 'Грудь', 'Жим гантелей лёжа'))
       expect(added.startedAt).toBe(created.startedAt)
       await button(page, 'Добавить подход').click()
       await page.getByLabel('Повторения', { exact: true }).fill('8')
@@ -73,7 +73,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         await page.screenshot({ path: info.outputPath(`empty-workout-${w}.png`) })
       }
       await page.setViewportSize({ width, height })
-      const readded = await updateWorkout(page, () => selectExercise(page, 'Бег'))
+      const readded = await updateWorkout(page, () => selectExercise(page, 'Кардио', 'Бег'))
       expect(readded.startedAt).toBe(created.startedAt)
       await page.reload()
       await expect(page.locator('[data-exercise-key]').getByRole('heading')).toHaveText('Бег')

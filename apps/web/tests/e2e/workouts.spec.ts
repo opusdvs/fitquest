@@ -8,7 +8,7 @@ const workoutsEndpoint = '**/api/v1/workouts'
 const viewportSizes = [[320, 844], [359, 844], [360, 844], [390, 844], [768, 1024], [1023, 800], [1024, 800], [1280, 800], [1440, 900]]
 
 async function fillStrength(page: Page) {
-  await selectExercise(page, 'Жим гантелей лёжа')
+  await selectExercise(page, 'Грудь', 'Жим гантелей лёжа')
   await button(page, 'Добавить подход').last().click()
   await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('12')
   await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('12,345')
@@ -16,7 +16,7 @@ async function fillStrength(page: Page) {
 }
 
 async function fillCardio(page: Page) {
-  await selectExercise(page, 'Бег')
+  await selectExercise(page, 'Кардио', 'Бег')
   await button(page, 'Добавить подход').last().click()
   await page.getByRole('dialog').getByLabel('Минуты', { exact: true }).fill('8')
   await page.getByRole('dialog').getByLabel('Секунды', { exact: true }).fill('30')
@@ -363,8 +363,8 @@ test('смена сессии в другой вкладке очищает че
 test('сохраняет упражнения без подходов, пустые строки и частичные результаты', async ({ page }, info) => {
   await signIn(page)
   await newWorkout(page)
-  await selectExercise(page, 'Приседания со штангой')
-  await selectExercise(page, 'Жим гантелей лёжа')
+  await selectExercise(page, 'Квадрицепс', 'Приседания со штангой')
+  await selectExercise(page, 'Грудь', 'Жим гантелей лёжа')
   const addSet = button(page, 'Добавить подход')
   await addSet.last().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Добавить', exact: true }).click()

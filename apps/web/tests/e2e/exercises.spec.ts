@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
-import { newWorkout } from './workout-helpers'
+import { button, newWorkout, readWorkout } from './workout-helpers'
 
 const password = 'FitQuest test account password'
 const viewports = [[320, 844], [359, 844], [360, 844], [390, 844], [768, 1024], [1023, 800], [1024, 800], [1280, 800], [1440, 900]]
@@ -140,6 +140,7 @@ test('каталог, фильтр, создание обоих типов, ад
 })
 
 test('поиск по альтернативному названию, совместные фильтры и избранное', async ({ page }, testInfo) => {
+  test.setTimeout(90_000)
   await registerAndSignIn(page)
   const search = page.getByRole('searchbox', { name: 'Поиск упражнений' })
   const exercise = 'Жим гантелей лёжа'
@@ -176,19 +177,152 @@ test('поиск по альтернативному названию, совм�
 
   await page.getByRole('link', { name: 'История', exact: true }).click()
   await newWorkout(page)
-  await page.getByRole('button', { name: 'Добавить упражнение', exact: true }).click()
+  const add = button(page, 'Добавить упражнение')
+  const requests: URL[] = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (request.method() === 'GET' && url.pathname === '/api/v1/exercises') requests.push(url)
+  })
+  await add.click()
   const picker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
-  await picker.getByRole('searchbox', { name: 'Поиск упражнений' }).fill('Dumbbell bench press')
+  const categories = picker.getByRole('list', { name: 'Категории упражнений' })
+  const allCategories = [
+    'Грудь', 'Спина', 'Плечи', 'Бицепс', 'Трицепс', 'Квадрицепс', 'Ягодичные',
+    'Задняя поверхность бедра', 'Икры', 'Пресс', 'Предплечья', 'Приводящие мышцы', 'Кардио',
+  ]
+  await expect(categories.getByRole('button')).toHaveText(['Избранное', ...allCategories])
+  for (const category of [...allCategories, 'Избранное']) {
+    await expect(categories.getByRole('button', { name: category, exact: true })).toBeVisible()
+  }
+  const firstCategory = categories.getByRole('button', { name: 'Избранное', exact: true })
+  await expect(firstCategory).toBeFocused()
+  // The dialog wraps keyboard focus in both directions without reaching the workout behind it.
+  const firstAction = picker.getByRole('button', { name: 'Создать личное упражнение', exact: true })
+  const lastCategory = categories.getByRole('button').last()
+  await expect(firstAction).toBeEnabled()
+  await page.keyboard.press('Shift+Tab')
+  await expect(picker.getByRole('button', { name: 'Отмена', exact: true })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(firstAction).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(lastCategory).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(firstAction).toBeFocused()
+  async function assertNoSearchOrOverflow() {
+    await expect(picker.getByRole('searchbox')).toHaveCount(0)
+    await expect(picker.getByRole('button', { name: /^Фильтры/ })).toHaveCount(0)
+    await expect.poll(() => picker.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width)
+    if (page.viewportSize()!.width < 1024) {
+      await expect.poll(() => picker.evaluate(dialog => {
+        const bounds = dialog.getBoundingClientRect()
+        const style = getComputedStyle(document.documentElement)
+        const gap = Number.parseFloat(style.getPropertyValue('--fq-space-stack-standard'))
+        const headerBottom = document.querySelector('.fq-app-navigation__header')!.getBoundingClientRect().bottom
+        return Math.abs(bounds.top - headerBottom - gap) <= 1 && Math.abs(window.innerHeight - bounds.bottom - gap) <= 1
+      })).toBe(true)
+      const list = picker.getByRole('list', { name: /^(Категории упражнений|Доступные упражнения)$/ })
+      await expect.poll(() => list.evaluate(element => {
+        const dialog = element.closest('dialog')!
+        const bounds = dialog.getBoundingClientRect()
+        const style = getComputedStyle(dialog)
+        const bottomInset = Number.parseFloat(style.paddingBottom) + Number.parseFloat(style.borderBottomWidth)
+        return Math.abs(bounds.bottom - element.getBoundingClientRect().bottom - bottomInset) <= 1
+      })).toBe(true)
+    }
+  }
+  async function assertCategoryColumns(columns: number, fits: boolean) {
+    await expect.poll(() => categories.evaluate(list => {
+      const style = getComputedStyle(list)
+      const bounds = list.getBoundingClientRect()
+      const rows = Array.from(list.querySelectorAll('button')).map(button => button.getBoundingClientRect())
+      const first = Math.min(...rows.map(row => row.top))
+      const last = Math.max(...rows.map(row => row.bottom))
+      return {
+        columns: style.gridTemplateColumns.split(' ').length,
+        fits: list.scrollHeight <= list.clientHeight + 1,
+        fillsHeight: Math.abs(first - bounds.top - Number.parseFloat(style.paddingTop)) <= 1
+          && Math.abs(bounds.bottom - last - Number.parseFloat(style.paddingBottom)) <= 1,
+      }
+    })).toMatchObject({ columns, fits, ...(fits ? { fillsHeight: true } : {}) })
+  }
+  const chest = categories.getByRole('button', { name: 'Грудь', exact: true })
+  expect(requests).toEqual([])
+  await page.setViewportSize({ width: 390, height: 1100 })
+  await assertCategoryColumns(1, true)
+  await page.screenshot({ path: testInfo.outputPath('picker-categories-one-column.png') })
+  await page.setViewportSize({ width: 390, height: 560 })
+  await assertCategoryColumns(2, false)
+  await lastCategory.scrollIntoViewIfNeeded()
+  await expect(lastCategory).toBeInViewport()
+  await expect(firstAction).toBeInViewport()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await assertCategoryColumns(2, true)
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode)
+    for (const [width, height] of [[320, 844], [390, 844], [768, 1024], [1280, 800], [1440, 900]]) {
+      await page.setViewportSize({ width, height })
+      await assertNoSearchOrOverflow()
+      if (width < 1024) await assertCategoryColumns(width === 768 ? 1 : 2, true)
+      await page.screenshot({ path: testInfo.outputPath(`picker-categories-${mode}-${width}.png`) })
+      await chest.click()
+      const row = picker.getByRole('button', { name: new RegExp(`^${exercise}`) })
+      await expect(row).toBeVisible()
+      const title = (await row.getByText(exercise, { exact: true }).boundingBox())!
+      const metadata = (await row.locator('.fq-list-row__metadata').boundingBox())!
+      expect(metadata.y).toBeGreaterThanOrEqual(title.y + title.height)
+      await expect(picker.getByText('Бег', { exact: true })).toHaveCount(0)
+      await assertNoSearchOrOverflow()
+      await page.screenshot({ path: testInfo.outputPath(`picker-exercises-${mode}-${width}.png`) })
+      if (width === 390) {
+        const results = picker.getByRole('list', { name: 'Доступные упражнения' })
+        const lastExercise = results.getByRole('listitem').last()
+        await lastExercise.scrollIntoViewIfNeeded()
+        await expect(lastExercise).toBeInViewport()
+        await expect.poll(() => results.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+        await expect(picker.getByRole('button', { name: 'Назад', exact: true })).toBeInViewport()
+      }
+      await picker.getByRole('button', { name: 'Назад', exact: true }).click()
+      await expect(chest).toBeFocused()
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await assertNoSearchOrOverflow()
+  await assertCategoryColumns(1, false)
+  await page.screenshot({ path: testInfo.outputPath('picker-categories-text200.png') })
+  await chest.click()
+  await expect(picker.getByText(exercise, { exact: true })).toBeVisible()
+  await assertNoSearchOrOverflow()
+  await page.screenshot({ path: testInfo.outputPath('picker-exercises-text200.png') })
+  await picker.getByRole('button', { name: 'Назад', exact: true }).click()
+  await expect(chest).toBeFocused()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  expect(requests.length).toBeGreaterThan(0)
+  expect(requests.every(url => !!url.searchParams.get('categoryId') && !url.searchParams.has('q'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(picker).not.toBeVisible()
+  await expect(add).toBeFocused()
+  await expect(page.locator('[data-exercise-key]')).toHaveCount(0)
+  await add.click()
+  await chest.click()
   const pickerFavorite = picker.getByRole('button', { name: `Избранное: ${exercise}`, exact: true })
   await pickerFavorite.click()
   await expect(pickerFavorite).toHaveAttribute('aria-pressed', 'true')
   await expect(picker).toBeVisible()
-  await picker.getByRole('button', { name: 'Избранное', exact: true }).click()
-  await expect(picker.getByText('Найдено: 1', { exact: true })).toBeVisible()
+  await picker.getByRole('button', { name: 'Назад', exact: true }).click()
+  await categories.getByRole('button', { name: 'Избранное', exact: true }).click()
+  await expect(picker.getByText(exercise, { exact: true })).toBeVisible()
+  expect(requests.some(url => url.searchParams.get('favoritesOnly') === 'true')).toBe(true)
   await picker.getByText(exercise, { exact: true }).click()
   await expect(picker).not.toBeVisible()
   await expect(page.getByRole('heading', { name: exercise, exact: true })).toBeVisible()
   await expect(page.getByText('Изменения сохранены', { exact: true })).toBeVisible()
+  const saved = await readWorkout(page)
+  expect(saved.exercises).toHaveLength(1)
+  expect(saved.exercises[0]).toMatchObject({ name: exercise, sets: [] })
 })
 
 test('личный каталог и черновик очищаются при смене аккаунта в той же вкладке', async ({ page, context }, testInfo) => {

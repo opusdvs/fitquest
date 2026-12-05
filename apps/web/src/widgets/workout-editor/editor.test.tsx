@@ -8,7 +8,7 @@ import { ApiError, type Exercise, type Workout } from '../../shared/api'
 import { WorkoutEditor } from '.'
 
 const exercise: Exercise = { id: 's', name: 'Жим гантелей', categoryId: 'cat', scope: 'preset', type: 'strength', alternatives: [], equipment: [], favorite: false }
-const cardio: Exercise = { ...exercise, id: 'c', name: 'Бег', type: 'cardio' }
+const cardio: Exercise = { ...exercise, id: 'c', name: 'Бег', type: 'cardio', categoryId: 'cardio' }
 const workout: Workout = { id: 'w', startedAt: '2026-10-25T00:30:22.123456Z', exercises: [{ id: 'old', exerciseId: exercise.id, name: exercise.name, type: 'strength', sets: [{ type: 'strength', repetitions: 8, weightGrams: 10000 }] }] }
 
 beforeAll(() => {
@@ -40,8 +40,8 @@ function setup(existing: Workout = { ...workout, exercises: [] }, overrides: Par
   const exerciseApi: ExerciseApi = {
     getExerciseDetails: vi.fn(async () => { throw new Error('Unexpected exercise details request') }),
     listExerciseHistory: vi.fn(async () => ({ items: [] })),
-    listCategories: vi.fn(async () => [{ id: 'cat', code: 'cat', name: 'Общие' }]),
-    listExercises: vi.fn(async () => [exercise, cardio]),
+    listCategories: vi.fn(async () => [{ id: 'cat', code: 'cat', name: 'Грудь' }, { id: 'cardio', code: 'cardio', name: 'Кардио' }]),
+    listExercises: vi.fn(async filters => [exercise, cardio].filter(item => item.categoryId === filters.categoryId)),
     createExercise: vi.fn(async body => ({ ...body, id: 'personal', scope: 'personal', alternatives: body.alternatives ?? [], equipment: body.equipment ?? [], favorite: false })),
     setFavorite: vi.fn(async () => undefined),
     ...exerciseOverrides,
@@ -58,6 +58,7 @@ function setup(existing: Workout = { ...workout, exercises: [] }, overrides: Par
 async function add(name: string) {
   fireEvent.click(screen.getByRole('button', { name: 'Добавить упражнение' }))
   const dialog = screen.getByRole('dialog')
+  fireEvent.click(await within(dialog).findByRole('button', { name: name === cardio.name ? 'Кардио' : 'Грудь' }))
   fireEvent.click(await within(dialog).findByRole('button', { name: value => value.startsWith(name) }))
 }
 function field(label: string, value: string) {
@@ -86,6 +87,44 @@ function editRepetitions(value: string) {
 }
 
 describe('workout editor', () => {
+  it('returns from category selection without saving and replaces an exercise only after choosing a new one', async () => {
+    const { api } = setup(workout)
+    const card = within(screen.getByRole('region', { name: exercise.name }))
+    const trigger = card.getByRole('button', { name: 'Действия упражнения' })
+    fireEvent.click(trigger)
+    fireEvent.click(card.getByRole('button', { name: 'Заменить упражнение' }))
+    const picker = within(screen.getByRole('dialog', { name: 'Выбрать упражнение' }))
+    fireEvent.click(await picker.findByRole('button', { name: 'Кардио' }))
+    await picker.findByText(cardio.name)
+    fireEvent.click(picker.getByRole('button', { name: 'Назад' }))
+    fireEvent.click(picker.getByRole('button', { name: 'Грудь' }))
+    await picker.findByText(exercise.name)
+    expect(api.replaceWorkout).not.toHaveBeenCalled()
+    fireEvent.click(picker.getByRole('button', { name: 'Назад' }))
+    fireEvent.click(picker.getByRole('button', { name: 'Кардио' }))
+    fireEvent.click(await picker.findByRole('button', { name: value => value.startsWith(cardio.name) }))
+    await waitFor(() => expect(api.replaceWorkout).toHaveBeenCalledExactlyOnceWith(workout.id, {
+      startedAt: workout.startedAt,
+      exercises: [{ id: 'old', exerciseId: cardio.id, sets: [] }],
+    }))
+  })
+
+  it('opens personal exercise creation with the selected category and cancels without changing the workout', async () => {
+    const { api, exerciseApi } = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить упражнение' }))
+    const picker = within(screen.getByRole('dialog', { name: 'Выбрать упражнение' }))
+    fireEvent.click(await picker.findByRole('button', { name: 'Грудь' }))
+    const opener = picker.getByRole('button', { name: 'Создать личное упражнение' })
+    fireEvent.click(opener)
+    const create = within(screen.getByRole('dialog', { name: 'Создать личное упражнение' }))
+    expect(create.getByLabelText('Категория')).toHaveProperty('value', exercise.categoryId)
+    fireEvent.click(create.getByRole('button', { name: 'Отмена' }))
+    await waitFor(() => expect(document.activeElement).toBe(opener))
+    expect(picker.getByRole('heading', { name: 'Грудь' })).toBeTruthy()
+    expect(api.replaceWorkout).not.toHaveBeenCalled()
+    expect(exerciseApi.createExercise).not.toHaveBeenCalled()
+  })
+
   it('validates date and time when editing a saved empty workout', async () => {
     const emptyWorkout = { ...workout, startedAt: '2026-12-02T06:30:00Z', exercises: [] }
     const { api, saved } = setup(emptyWorkout)

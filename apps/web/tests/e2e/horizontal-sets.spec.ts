@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { button, updateWorkout } from './workout-helpers'
+import { button, selectExercise, updateWorkout } from './workout-helpers'
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test(`столбцы подходов и правка второго подхода второго упражнения, ${viewport.width}px`, async ({ page, baseURL }, info) => {
@@ -126,8 +126,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const time = page.getByLabel('Время', { exact: true })
     await time.fill('16:47')
     await updateWorkout(page, () => page.getByRole('button', { name: /Начало тренировки/ }).focus())
-    await button(page, 'Добавить упражнение').click()
-    await updateWorkout(page, () => page.getByRole('dialog').getByText('Приседания со штангой', { exact: true }).click())
+    await updateWorkout(page, () => selectExercise(page, 'Квадрицепс', 'Приседания со штангой'))
     await rows.nth(1).getByRole('button', { name: `Подход №5: ${bench}` }).click()
     await updateWorkout(page, () => page.getByRole('dialog').getByRole('button', { name: 'Удалить подход' }).click())
     await page.reload()
@@ -159,6 +158,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('workout-actions-without-history.png') })
     await button(page, 'Заменить упражнение').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Грудь', exact: true }).click()
     await updateWorkout(page, () => page.getByRole('dialog').getByText('Жим гантелей лёжа', { exact: true }).click())
     await page.reload()
     await expect(rows.last().getByRole('heading', { name: 'Жим гантелей лёжа' })).toBeVisible()

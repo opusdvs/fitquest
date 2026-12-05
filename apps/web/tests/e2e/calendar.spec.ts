@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Page, expect, test } from '@playwright/test'
-import { newWorkout, updateWorkout } from './workout-helpers'
+import { newWorkout, selectExercise, updateWorkout } from './workout-helpers'
 
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
@@ -71,10 +71,7 @@ async function createWorkout(page: Page, exercise: string, date: string, time: s
   await timeField.fill(time)
   if (offset) await page.getByLabel('Смещение UTC').selectOption(offset)
   await updateWorkout(page, () => timeField.press('Enter'))
-  await updateWorkout(page, async () => {
-    await button(page, 'Добавить упражнение').click()
-    await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
-  })
+  await updateWorkout(page, () => selectExercise(page, 'Грудь', exercise))
   await button(page, 'Добавить подход').click()
   await page.getByRole('dialog').getByLabel('Повторения', { exact: true }).fill('8')
   await page.getByRole('dialog').getByLabel('Вес', { exact: true }).fill('15')
@@ -258,10 +255,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.getByRole('button', { name: /Начало тренировки/ }).click()
     await expect(page.getByLabel('Дата', { exact: true })).toHaveValue('2026-10-25')
     await expect(page.getByLabel('Время', { exact: true })).toHaveValue('00:30')
-    await updateWorkout(page, async () => {
-      await button(page, 'Добавить упражнение').click()
-      await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
-    })
+    await updateWorkout(page, () => selectExercise(page, 'Грудь', exercise))
     const detailPath = new URL(page.url()).pathname
     await button(page, 'Назад').click()
     await expect(workouts(page)).toHaveCount(1)
@@ -278,10 +272,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.getByLabel('Дата', { exact: true }).fill('2026-11-01')
     await page.getByLabel('Время', { exact: true }).fill('12:15')
     await updateWorkout(page, () => page.getByLabel('Время', { exact: true }).press('Enter'))
-    await updateWorkout(page, async () => {
-      await button(page, 'Добавить упражнение').click()
-      await page.getByText(exercise, { exact: true }).filter({ visible: true }).click()
-    })
+    await updateWorkout(page, () => selectExercise(page, 'Грудь', exercise))
     const movedPath = new URL(page.url()).pathname
     await button(page, 'Назад').click()
     await expect(page).toHaveURL(new RegExp(`${selectedUrl.replace('?', '\\?')}$`))

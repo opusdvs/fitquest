@@ -350,7 +350,7 @@ test('светлые и тёмные экраны, состояния, диал�
   await newWorkout(page)
   await expect(page.getByText('Пока нет упражнений', { exact: true })).toBeVisible()
   await capture(page, info, 'workout-empty')
-  await updateWorkout(page, () => selectExercise(page, 'Жим гантелей лёжа'))
+  await updateWorkout(page, () => selectExercise(page, 'Грудь', 'Жим гантелей лёжа'))
   await button(page, 'Добавить подход').click()
   const dialog = page.getByRole('dialog', { name: 'Подход №1' })
   await expect(dialog).toBeVisible()
@@ -370,7 +370,7 @@ test('светлые и тёмные экраны, состояния, диал�
   await expect(weight).toHaveValue('24,5')
   await updateWorkout(page, () => dialog.getByRole('button', { name: 'Добавить', exact: true }).click())
   await expect(setButton(page, 1, 'Жим гантелей лёжа')).toContainText('24,5 кг')
-  await updateWorkout(page, () => selectExercise(page, 'Бег'))
+  await updateWorkout(page, () => selectExercise(page, 'Кардио', 'Бег'))
   await capture(page, info, 'workout', true)
 
   // In a short viewport the fixed add-exercise button must not cover menu options.
