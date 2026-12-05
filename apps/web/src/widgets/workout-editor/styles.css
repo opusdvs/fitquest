@@ -138,15 +138,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.exercise-card__thumbnail {
-  display: grid;
-  place-items: center;
-  inline-size: var(--fq-size-control-min);
-  block-size: var(--fq-size-control-min);
-  border-radius: var(--fq-radius-control);
-  background: var(--fq-color-bg-accent-subtle);
-  color: var(--fq-color-text-primary);
-}
 .exercise-card__header .fq-icon-button-icon { font-size: var(--fq-type-section-default-size); }
 .exercise-card__actions { position: relative; }
 .exercise-card__popover {

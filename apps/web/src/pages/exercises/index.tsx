@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import {
-  ExerciseFiltersPanel, FavoriteButton, exerciseCatalogViewQueryKey, exerciseEquipmentLabels, exerciseMetadata, exerciseMovementLabels,
+  ExerciseFiltersPanel, ExerciseThumbnail, FavoriteButton, exerciseCatalogViewQueryKey, exerciseEquipmentLabels, exerciseMetadata, exerciseMovementLabels,
   exerciseTypeLabels, hasExerciseFilters, useExerciseCategories, useExercises, type ExerciseApi, type ExerciseCatalogView,
 } from '../../entities/exercise'
 import { CreateExerciseDialog } from '../../features/create-exercise'
@@ -183,7 +183,7 @@ function ExerciseList({ api, exercises, categories, onOpen, onFavoriteRemoved }:
       {exercises.map(exercise => (
         <li className="exercise-result-row" key={exercise.id}>
           <ListRow variant="link" id={`catalog-exercise-${exercise.id}`} href={`/exercises/${exercise.id}`} title={exercise.name}
-            metadata={exerciseMetadata(exercise, titles.get(exercise.categoryId))} onClick={event => onOpen(event, exercise.id)} />
+            leading={<ExerciseThumbnail exerciseId={exercise.id} />} metadata={exerciseMetadata(exercise, titles.get(exercise.categoryId))} onClick={event => onOpen(event, exercise.id)} />
           <FavoriteButton api={api} item={exercise} onRemoved={onFavoriteRemoved} />
         </li>
       ))}

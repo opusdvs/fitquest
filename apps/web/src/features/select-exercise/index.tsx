@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ExerciseDetailsDialog, ExerciseFiltersPanel, FavoriteButton, exerciseMetadata, hasExerciseFilters,
+  ExerciseDetailsDialog, ExerciseFiltersPanel, ExerciseThumbnail, FavoriteButton, exerciseMetadata, hasExerciseFilters,
   useExerciseCategories, useExercises, type ExerciseApi,
 } from '../../entities/exercise'
 import type { Exercise, ExerciseCategory, ExerciseFilters } from '../../shared/api'
@@ -75,7 +75,8 @@ export function SelectExercise({ api, onSelect, onClose, renderCreate, timeZone 
           {hasData && <p role="status">Найдено: {exercises.data?.length}</p>}
           {exercises.data && exercises.data.length > 0 && <ul className="workout-picker__list" aria-label="Доступные упражнения">
             {exercises.data.map(item => <li className="exercise-result-row workout-picker__result" key={item.id}>
-              <ListRow variant="button" title={item.name} metadata={exerciseMetadata(item, titles.get(item.categoryId))} onClick={() => onSelect(item)} />
+              <ListRow variant="button" title={item.name} leading={<ExerciseThumbnail exerciseId={item.id} />}
+                metadata={exerciseMetadata(item, titles.get(item.categoryId))} onClick={() => onSelect(item)} />
               <IconButton label={`Подробнее: ${item.name}`} title="Подробнее" aria-haspopup="dialog" icon={<Icon name="info" />}
                 onClick={event => { detailsOpener.current = event.currentTarget; setDetails(item) }} />
               <FavoriteButton api={api} item={item} onRemoved={filters.favoritesOnly ? () => searchRef.current?.focus() : undefined} />

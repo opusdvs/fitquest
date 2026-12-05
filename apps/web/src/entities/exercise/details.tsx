@@ -6,6 +6,7 @@ import { ExerciseAnimation, getExerciseAnimation } from './animation'
 import { exerciseMetadata, FavoriteButton } from './catalog'
 import { ExerciseHistoryList } from './history'
 import { type ExerciseApi, useExerciseDetails } from './model'
+import { ExerciseThumbnail } from './thumbnail'
 import './details.css'
 
 export function isExerciseId(id: string): boolean {
@@ -136,7 +137,8 @@ export function ExerciseDetailsDialog({ api, item, timeZone, onClose, onSelect, 
           titleRef.current?.focus()
         }}>Назад к упражнению</Button>}
         <ExerciseDetailsContent api={api} id={target.id} query={query} timeZone={timeZone} action={action} dialog
-          renderRelated={related => <ListRow variant="button" title={related.name} onClick={() => openRelated(related)} />} />
+          renderRelated={related => <ListRow variant="button" title={related.name} leading={<ExerciseThumbnail exerciseId={related.id} />}
+            onClick={() => openRelated(related)} />} />
       </Dialog>
     </div>,
     document.body,
