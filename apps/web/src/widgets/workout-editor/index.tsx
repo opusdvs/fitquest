@@ -298,12 +298,12 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
 
   return (
     <section className="workout-editor">
-      <h1 ref={headingRef} tabIndex={-1}>Тренировка</h1>
-      {(onBack || onDelete) && <div className="workout-editor__toolbar">
+      <div className="workout-editor__toolbar">
+        <h1 className="workout-editor__sr-context" ref={headingRef} tabIndex={-1}>Тренировка</h1>
         {onBack && <Button tone="text" onClick={onBack}><Icon name="chevron-left" size="small" /> Назад</Button>}
+        {summary}
         {onDelete && <WorkoutActions disabled={pending} onDelete={onDelete} />}
-      </div>}
-      {summary}
+      </div>
       <form ref={formRef} noValidate onSubmit={event => {
         event.preventDefault()
         saveChangedTime()

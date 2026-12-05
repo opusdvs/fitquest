@@ -306,7 +306,7 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
   }, [deleteState])
 
   if (missing || !draftSource || !start) return <section className="workout-page workout-details" ref={loadingRegion}>
-    <h1 tabIndex={-1}>Тренировка</h1>
+    <h1 className="workout-editor__sr-context" tabIndex={-1}>Тренировка</h1>
     {missing ? <MissingWorkout /> : <>
       <WorkoutReadState error={query.isFetchedAfterMount && !query.isFetching ? query.error : undefined} retry={() => void query.refetch()} />
       <Button tone="text" onClick={() => void navigate(back)}>Назад</Button>
