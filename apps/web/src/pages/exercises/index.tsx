@@ -130,7 +130,7 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
   return (
     <section className="exercise-catalog">
       <div className="exercise-catalog-header">
-        <h1 ref={headingRef} tabIndex={-1}>Упражнения</h1>
+        <h1 className="fq-visually-hidden" ref={headingRef} tabIndex={-1}>Упражнения</h1>
         <Button ref={createRef} disabled={!categories.length || categoriesQuery.isError || categoriesQuery.isPending}
           onClick={() => { setCreated(undefined); setDialogOpen(true) }}>Создать личное упражнение</Button>
       </div>
@@ -156,7 +156,9 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
         <ContentState state="empty" title={filtered ? 'По вашему запросу ничего не найдено' : 'Нет упражнений'}
           message={filtered ? 'Измените запрос или сбросьте фильтры.' : 'Создайте личное упражнение.'} />
       )}
-      {hasData && <p role="status" className="exercise-catalog-status">Найдено: {exercises.length}</p>}
+      <p className="fq-visually-hidden" role="status">
+        {hasData && !refreshing && !readingError ? `Результаты: ${exercises.length}` : ''}
+      </p>
       {hasData && exercises.length > 0 && <ExerciseList api={api} exercises={exercises} categories={categories} onOpen={openDetails}
         onFavoriteRemoved={filters.favoritesOnly ? () => searchRef.current?.focus() : undefined} />}
       {dialogOpen && <CreateExerciseDialog api={api} categories={categories}

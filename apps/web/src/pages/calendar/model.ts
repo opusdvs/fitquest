@@ -9,7 +9,7 @@ export function normalizeCalendarParams(params: URLSearchParams, today: Temporal
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) && rawMonth >= firstMonth
     ? rawMonth : today.toPlainYearMonth().toString()
   const rawDay = params.get('day') ?? ''
-  const day = calendarDay(rawDay, month)
+  const day = !params.has('month') && !params.has('day') ? today.toString() : calendarDay(rawDay, month)
   const normalized = new URLSearchParams(params)
   normalized.set('month', month)
   if (day) normalized.set('day', day)

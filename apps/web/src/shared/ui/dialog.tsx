@@ -47,6 +47,7 @@ type DialogProps = {
   open: boolean
   onClose: () => void
   title: ReactNode
+  hideTitle?: boolean
   children?: ReactNode
   actions?: ReactNode
   layout?: 'compact' | 'wide'
@@ -58,6 +59,7 @@ export function Dialog({
   open,
   onClose,
   title,
+  hideTitle = false,
   children,
   actions,
   layout = 'compact',
@@ -106,7 +108,7 @@ export function Dialog({
       }}
     >
       <div className="fq-dialog__layout">
-        <h2 className="fq-dialog__title" id={titleId}>
+        <h2 className={hideTitle ? 'fq-dialog__title fq-visually-hidden' : 'fq-dialog__title'} id={titleId}>
           {title}
         </h2>
         {children != null && (

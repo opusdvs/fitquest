@@ -22,7 +22,7 @@ test('короткие экраны и пять упражнений в реда
   const headers = { origin, authorization: `Bearer ${(await login.json()).accessToken}` }
 
   await page.goto('/workouts')
-  for (const title of ['Пока нет тренировок', 'Пока нет упражнений']) {
+  for (const title of ['В этот день нет тренировок', 'Пока нет упражнений']) {
     if (title === 'Пока нет упражнений') await newWorkout(page)
     await expect(page.getByText(title, { exact: true })).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
@@ -54,6 +54,7 @@ test('короткие экраны и пять упражнений в реда
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/workouts/${(await saved.json()).id}`)
   await expect(page.getByLabel('Сводка тренировки')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Упражнения', level: 2 })).toHaveCSS('position', 'absolute')
   const rows = page.locator('[data-exercise-key]')
   await expect(rows).toHaveCount(names.length)
   await page.evaluate(() => document.fonts.ready)

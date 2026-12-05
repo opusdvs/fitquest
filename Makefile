@@ -56,6 +56,7 @@ test-e2e-workouts:
 	./scripts/test-e2e.sh exercise-history.spec.ts
 	./scripts/test-e2e.sh horizontal-sets.spec.ts
 	./scripts/test-e2e.sh compact-layout.spec.ts
+	./scripts/test-e2e.sh simplified-pages.spec.ts
 
 .PHONY: test-e2e-calendar
 test-e2e-calendar:

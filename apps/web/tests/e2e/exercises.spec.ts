@@ -16,9 +16,16 @@ async function registerAndSignIn(page: Page) {
   await page.getByLabel('Электронная почта', { exact: true }).fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page).toHaveURL(/\/workouts$/)
+  await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
   await page.getByRole('link', { name: 'Упражнения', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Упражнения', exact: true })).toBeVisible()
+  const heading = page.getByRole('heading', { name: 'Упражнения', exact: true })
+  await expect(heading).toHaveCSS('position', 'absolute')
+  await expect(heading).toHaveCSS('height', '1px')
+  const search = page.getByRole('searchbox', { name: 'Поиск упражнений' })
+  await expect(search).toHaveAttribute('placeholder', 'Поиск упражнений')
+  const label = page.locator('label').filter({ hasText: 'Поиск упражнений' })
+  await expect(label).toHaveCSS('position', 'absolute')
+  await expect(label).toHaveCSS('height', '1px')
   await expect(page.getByText('Жим гантелей лёжа', { exact: true }).filter({ visible: true })).toBeVisible()
 }
 
@@ -67,7 +74,8 @@ test('каталог, фильтр, создание обоих типов, ад
     if (message.type() === 'error' && !message.text().includes('401')) errors.push(message.text())
   })
   await registerAndSignIn(page)
-  await expect(page.getByText('Найдено: 300', { exact: true })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Упражнения', exact: true }).getByRole('listitem')).toHaveCount(300)
+  await expect(page.getByText(/^Найдено:/)).toHaveCount(0)
   await selectCategory(page, 'Кардио')
   await expect(page.getByText('Бег', { exact: true }).filter({ visible: true })).toBeVisible()
   await expect(page.getByText('Жим гантелей лёжа', { exact: true }).filter({ visible: true })).not.toBeVisible()
@@ -161,7 +169,7 @@ test('поиск по альтернативному названию, совм�
   await favorite.click()
   await expect(favorite).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Избранное', exact: true }).click()
-  await expect(page.getByText('Найдено: 1', { exact: true })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Упражнения', exact: true }).getByRole('listitem')).toHaveCount(1)
   await page.reload()
   await expect(favorite).toHaveAttribute('aria-pressed', 'true')
   for (const [width, height] of [[390, 844], [768, 1024], [1280, 800], [1440, 900]]) {
@@ -170,12 +178,13 @@ test('поиск по альтернативному названию, совм�
     await page.screenshot({ path: testInfo.outputPath(`catalog-filters-${width}.png`) })
   }
   await favorite.click()
-  await expect(page.getByText('Найдено: 0', { exact: true })).toBeVisible()
+  await expect(page.getByText('По вашему запросу ничего не найдено', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Сбросить фильтры', exact: true }).first().click()
   await expect(page).toHaveURL(/\/exercises$/)
-  await expect(page.getByText('Найдено: 300', { exact: true })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Упражнения', exact: true }).getByRole('listitem')).toHaveCount(300)
+  await expect(page.getByText(/^Найдено:/)).toHaveCount(0)
 
-  await page.getByRole('link', { name: 'История', exact: true }).click()
+  await page.getByRole('link', { name: 'Календарь', exact: true }).click()
   await newWorkout(page)
   const add = button(page, 'Добавить упражнение')
   const requests: URL[] = []
@@ -185,6 +194,8 @@ test('поиск по альтернативному названию, совм�
   })
   await add.click()
   const picker = page.getByRole('dialog', { name: 'Выбрать упражнение' })
+  await expect(picker.getByRole('heading', { name: 'Выбрать упражнение', exact: true })).toHaveCSS('clip-path', 'inset(50%)')
+  await expect(picker.getByRole('heading', { name: 'Категории упражнений', exact: true })).toHaveCSS('clip-path', 'inset(50%)')
   const categories = picker.getByRole('list', { name: 'Категории упражнений' })
   const allCategories = [
     'Грудь', 'Спина', 'Плечи', 'Бицепс', 'Трицепс', 'Квадрицепс', 'Ягодичные',
@@ -269,6 +280,8 @@ test('поиск по альтернативному названию, совм�
       await chest.click()
       const row = picker.getByRole('button', { name: new RegExp(`^${exercise}`) })
       await expect(row).toBeVisible()
+      await expect(picker.getByRole('heading', { name: 'Грудь', exact: true })).not.toHaveCSS('clip-path', 'inset(50%)')
+      await expect(picker.getByRole('heading', { name: 'Выбрать упражнение', exact: true })).toHaveCSS('clip-path', 'inset(50%)')
       const title = (await row.getByText(exercise, { exact: true }).boundingBox())!
       const metadata = (await row.locator('.fq-list-row__metadata').boundingBox())!
       expect(metadata.y).toBeGreaterThanOrEqual(title.y + title.height)

@@ -157,7 +157,6 @@ function DesignSystemPreview() {
     <AppNavigation
       current="calendar"
       links={{
-        history: '#history',
         calendar: '#calendar',
         exercises: '#exercises',
         profile: '#profile',

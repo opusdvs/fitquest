@@ -135,13 +135,13 @@ export function SelectExercise({ api, onSelect, onClose, renderCreate, timeZone 
   return (
     <>
       <div className="workout-picker">
-        <Dialog open title="Выбрать упражнение" layout="wide" onClose={onClose} initialFocusRef={cancelRef}>
-          <div className="workout-picker__header">
-            {showExercises && <Button tone="text" onClick={backToCategories}><Icon name="chevron-left" size="small" />Назад</Button>}
+        <Dialog open title="Выбрать упражнение" hideTitle layout="wide" onClose={onClose} initialFocusRef={cancelRef}>
+          {showExercises ? <div className="workout-picker__header">
+            <Button tone="text" onClick={backToCategories}><Icon name="chevron-left" size="small" />Назад</Button>
             <h3 ref={headingRef} tabIndex={-1} className="workout-picker__heading">
-              {favorites ? 'Избранное' : category?.name ?? 'Категории упражнений'}
+              {favorites ? 'Избранное' : category?.name}
             </h3>
-          </div>
+          </div> : <h3 className="fq-visually-hidden">Категории упражнений</h3>}
           <div className="workout-picker__actions">
             <Button ref={createOpener} tone="secondary" disabled={!items.length || categories.isError || categories.isFetching}
               onClick={() => setCreate(true)}>Создать личное упражнение</Button>

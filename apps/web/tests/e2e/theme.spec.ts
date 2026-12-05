@@ -318,8 +318,8 @@ test('светлые и тёмные экраны, состояния, диал�
   await signIn(page)
   await applied(page, 'dark', 'dark')
   await choose(page, 'system')
-  await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
-  await capture(page, info, 'history-empty', true)
+  await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()
+  await capture(page, info, 'calendar-today-empty', true)
 
   await nav(page, 'Профиль').click()
   await expect(page.getByLabel('Часовой пояс', { exact: true })).toBeVisible()
@@ -346,7 +346,7 @@ test('светлые и тёмные экраны, состояния, диал�
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  await nav(page, 'История').click()
+  await nav(page, 'Календарь').click()
   await newWorkout(page)
   await expect(page.getByText('Пока нет упражнений', { exact: true })).toBeVisible()
   await capture(page, info, 'workout-empty')
@@ -387,9 +387,6 @@ test('светлые и тёмные экраны, состояния, диал�
   await expect(switcher(page)).toBeFocused()
   await page.setViewportSize({ width: 390, height: 844 })
 
-  await nav(page, 'История').click()
-  await expect(page.getByRole('list', { name: 'Тренировки', exact: true })).toBeVisible()
-  await capture(page, info, 'history', true)
   await nav(page, 'Календарь').click()
   const day = page.getByRole('grid').getByRole('button', { name: /есть тренировки/ }).first()
   await day.click()
@@ -436,6 +433,7 @@ test('светлые и тёмные экраны, состояния, диал�
 test('темы применяются к загрузке, ошибке и восстановлению календаря', async ({ page }, info) => {
   test.setTimeout(120_000)
   await signIn(page)
+  await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()
   let finish!: () => void
   const gate = new Promise<void>(resolve => { finish = resolve })
   let fail = true
@@ -444,7 +442,7 @@ test('темы применяются к загрузке, ошибке и во�
     if (fail) await route.abort()
     else await route.continue()
   })
-  await nav(page, 'Календарь').click()
+  await button(page, 'Следующий месяц').click()
   try {
     await expect(page.getByText('Загружаем месяц…', { exact: true })).toBeVisible()
     await capture(page, info, 'calendar-loading')

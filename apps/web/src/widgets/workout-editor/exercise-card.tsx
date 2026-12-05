@@ -121,7 +121,7 @@ export function ExerciseCard({ item, path, errors, onSelectSet, onDetails, onRep
               aria-invalid={setError ? true : undefined}
               aria-describedby={setError ? `${valuesId}-error` : undefined}
               onClick={() => onSelectSet(set.key)}>
-              <span className="workout-editor__sr-context" id={`${valuesId}-label`}>Подход №{index + 1}: {item.name}</span>
+              <span className="fq-visually-hidden" id={`${valuesId}-label`}>Подход №{index + 1}: {item.name}</span>
               <span id={valuesId}><strong>{first}</strong><span>{second}</span></span>
             </button>
             {setError && <p className="workout-editor__error-summary" id={`${valuesId}-error`}>{setError}</p>}

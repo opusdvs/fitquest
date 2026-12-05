@@ -32,7 +32,7 @@ const workout: Workout = {
   exercises: [{ id: 'block', exerciseId: id, name: first.name, type: 'strength', sets: [] }],
 }
 
-function setup(path = `/exercises/${id}`, overrides: Partial<ExerciseApi> = {}, workoutOverrides: Partial<WorkoutApi> = {}) {
+function setup(path = `/exercises/${id}`, overrides: Partial<ExerciseApi> = {}, workoutOverrides: Partial<WorkoutApi> = {}, timeZone = 'UTC') {
   let exercises = [first, related, personal]
   const api: ExerciseApi = {
     listCategories: vi.fn(async () => [category]),
@@ -61,7 +61,7 @@ function setup(path = `/exercises/${id}`, overrides: Partial<ExerciseApi> = {}, 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter([
     { path: '/exercises', element: <ExercisesPage api={api} /> },
-    { path: '/exercises/:exerciseId', element: <ExerciseDetailsPage api={api} workoutApi={workoutApi} timeZone="UTC" /> },
+    { path: '/exercises/:exerciseId', element: <ExerciseDetailsPage api={api} workoutApi={workoutApi} timeZone={timeZone} /> },
     { path: '/workouts/:workoutId', element: <h1>Тренировка</h1> },
   ], { initialEntries: [path] })
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -69,7 +69,7 @@ function setup(path = `/exercises/${id}`, overrides: Partial<ExerciseApi> = {}, 
   return { api, workoutApi, router }
 }
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('exercise details', () => {
   it('shows the preset animation and keeps the text technique available', async () => {
@@ -211,12 +211,18 @@ describe('exercise details', () => {
     expect(router.state.location.state).toEqual({ from: `/exercises/${id}` })
   })
 
-  it('does not retry an uncertain creation automatically and links to workout history', async () => {
-    const createWorkout = vi.fn<WorkoutApi['createWorkout']>().mockRejectedValue(new ApiError(0, undefined))
-    setup(undefined, {}, { createWorkout })
+  it('does not retry an uncertain creation automatically and links to the attempted local day across midnight', async () => {
+    vi.setSystemTime(new Date('2026-12-02T20:59:59Z'))
+    let fail!: (error: ApiError) => void
+    const createWorkout = vi.fn<WorkoutApi['createWorkout']>(() => new Promise((_, reject) => { fail = reject }))
+    setup(undefined, {}, { createWorkout }, 'Europe/Moscow')
     fireEvent.click(await screen.findByRole('button', { name: 'Добавить в тренировку' }))
-    const verify = await screen.findByRole('link', { name: 'Проверьте историю (в новой вкладке)' })
-    expect(verify.getAttribute('href')).toBe('/workouts')
+    await waitFor(() => expect(createWorkout).toHaveBeenCalledTimes(1))
+    expect(createWorkout.mock.calls[0][0].startedAt).toBe('2026-12-02T20:59:59.000Z')
+    vi.setSystemTime(new Date('2026-12-02T21:00:01Z'))
+    await act(async () => { fail(new ApiError(0, undefined)) })
+    const verify = await screen.findByRole('link', { name: 'Проверьте календарь (в новой вкладке)' })
+    expect(verify.getAttribute('href')).toBe('/calendar?month=2026-12&day=2026-12-02')
     expect(createWorkout).toHaveBeenCalledTimes(1)
   })
 })

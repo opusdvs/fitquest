@@ -4,8 +4,8 @@ import { button, newWorkout, selectExercise, signIn, updateWorkout } from './wor
 test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
-  for (const source of ['history', 'calendar'] as const) {
-    test(`пустая тренировка из ${source === 'history' ? 'истории' : 'календаря'} (${width}px)`, async ({ page }, info) => {
+  for (const source of ['today', 'selected'] as const) {
+    test(`пустая тренировка из календаря (${source === 'today' ? 'сегодня' : 'выбранный день'}) (${width}px)`, async ({ page }, info) => {
       test.setTimeout(90_000)
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
@@ -18,14 +18,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         }
       })
       await page.setViewportSize({ width, height })
+      await page.clock.setFixedTime(new Date(source === 'today' ? '2026-10-25T12:15:00Z' : '2026-11-01T12:15:00Z'))
       await signIn(page)
       const calendarUrl = '/calendar?month=2026-10&day=2026-10-25'
-      await page.clock.setFixedTime(new Date('2026-10-25T12:15:00Z'))
-      if (source === 'calendar') {
+      if (source === 'selected') {
         await page.goto(calendarUrl)
         await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
       }
-      const created = await newWorkout(page, source)
+      const created = await newWorkout(page)
       expect(created.startedAt).toBe('2026-10-25T12:15:00Z')
       await expect(page.getByRole('button', { name: 'Сохранить' })).toHaveCount(0)
       const path = `/workouts/${created.id}`
@@ -43,7 +43,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await assertEmpty()
       await page.reload()
       await assertEmpty()
-      await page.goto('/workouts')
+      await button(page, 'Назад').click()
+      await expect(page).toHaveURL(new RegExp(calendarUrl.replace('?', '\\?') + '$'))
       await page.locator(`a[href="${path}"]`).click()
       await assertEmpty()
       await page.goto(calendarUrl)
@@ -89,7 +90,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await button(page, 'Действия тренировки').click()
       await button(page, 'Удалить тренировку').click()
       await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
-      await expect(page).toHaveURL(/\/workouts$/)
+      await expect(page).toHaveURL(new RegExp(calendarUrl.replace('?', '\\?') + '$'))
+      await expect(page.getByText('Тренировка удалена', { exact: true })).toBeVisible()
       await expect(page.locator(`a[href="${path}"]`)).toHaveCount(0)
       await page.goto(calendarUrl)
       await expect(page.getByText('В этот день нет тренировок')).toBeVisible()

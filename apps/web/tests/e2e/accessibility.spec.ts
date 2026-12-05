@@ -234,6 +234,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       const email = `a11y-${randomUUID()}@example.test`
       const errors: string[] = []
       page.on('pageerror', e => errors.push(e.message))
+      await page.clock.setFixedTime(new Date('2026-10-20T12:00:00Z'))
       await page.goto('/register')
       await expect(page).toHaveTitle('Регистрация — FitQuest')
       const emailField = page.getByRole('textbox', { name: 'Электронная почта' }).or(page.getByLabel('Электронная почта', { exact: true }))
@@ -253,18 +254,22 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await type(page, emailField, email)
       await type(page, passwordField, password)
       await activate(page, button(page, 'Войти'))
-      await expect(page).toHaveURL(/\/workouts$/)
-      await expect(page.getByText('Пока нет тренировок')).toBeVisible()
-      await expect(page).toHaveTitle('История — FitQuest')
-      await scan(page, info, 'history-empty')
+      await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
+      await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
+      await expect(page).toHaveTitle('Календарь — FitQuest')
+      await expect(page.getByRole('heading', { name: 'Календарь', exact: true })).toHaveCSS('height', '1px')
+      await expect(nav(page, 'История')).toHaveCount(0)
+      await scan(page, info, 'calendar-empty')
       const skip = nav(page, 'К основному содержимому')
       await tabTo(page, skip)
       const theme = button(page, 'Тема: Системная')
       await expect(theme).toHaveAttribute('aria-expanded', 'false')
       await expect(theme).toHaveAttribute('aria-haspopup', 'menu')
+      const calendarControls = [button(page, 'Предыдущий месяц'), button(page, 'Следующий месяц'),
+        page.getByRole('grid').getByRole('button', { name: /20 октября/ }), button(page, 'Создать тренировку')]
       const expectedTabOrder = viewport.width === 390
-        ? [nav(page, 'Профиль'), theme, button(page, 'Записать тренировку'), nav(page, 'История'), nav(page, 'Календарь'), nav(page, 'Упражнения')]
-        : [nav(page, 'История'), nav(page, 'Календарь'), nav(page, 'Упражнения'), nav(page, 'Профиль'), theme, button(page, 'Записать тренировку')]
+        ? [nav(page, 'Профиль'), theme, ...calendarControls, nav(page, 'Календарь'), nav(page, 'Упражнения')]
+        : [nav(page, 'Календарь'), nav(page, 'Упражнения'), nav(page, 'Профиль'), theme, ...calendarControls]
       for (const target of expectedTabOrder) {
         await page.keyboard.press('Tab')
         await expect(target).toBeFocused()
@@ -276,7 +281,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       }
       await page.keyboard.press('Shift+Tab')
       await expect(skip).toBeFocused()
-      await expect(nav(page, 'История').locator('.fq-nav-item__label')).toHaveCSS('text-decoration-line', 'underline')
+      await expect(nav(page, 'Календарь').locator('.fq-nav-item__label')).toHaveCSS('text-decoration-line', 'underline')
       await page.keyboard.press('Enter')
       await expect(page.locator('main')).toBeFocused()
       await activate(page, nav(page, 'Профиль'))
@@ -316,7 +321,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByText('Бег', { exact: true }).filter({ visible: true })).toBeVisible()
       await activate(page, button(page, 'Сбросить фильтры'))
       await type(page, page.getByRole('searchbox', { name: 'Поиск упражнений' }), 'Жим гантелей лёжа')
-      await expect(page.getByText('Найдено: 1', { exact: true })).toBeVisible()
+      await expect(page.getByRole('list', { name: 'Упражнения', exact: true }).getByRole('listitem')).toHaveCount(1)
       await scan(page, info, 'catalog')
       if (viewport.width === 390) await responsive(page, info, 'catalog', button(page, 'Создать личное упражнение'))
       const opener = button(page, 'Создать личное упражнение')
@@ -355,9 +360,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await activate(page, dialog.getByRole('button', { name: 'Сохранить' }))
       await expect(dialog).not.toBeVisible()
       await expect(page.getByRole('status').filter({ hasText: 'Упражнение добавлено' })).toBeVisible()
-      await activate(page, nav(page, 'История'))
-      await activate(page, button(page, 'Записать тренировку'))
+      await activate(page, nav(page, 'Календарь'))
+      await activate(page, button(page, 'Создать тренировку'))
       await expect(page.getByRole('heading', { name: 'Тренировка', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Упражнения', exact: true })).toHaveCSS('height', '1px')
       await activate(page, page.getByRole('button', { name: /Начало тренировки/ }))
       const date = page.getByLabel('Дата', { exact: true })
       await tabTo(page, date)
@@ -424,7 +430,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByText(exercise, { exact: true })).toBeVisible()
       await activate(page, button(page, 'Назад'))
       await expect(row).toBeFocused()
-      await page.clock.setFixedTime(new Date('2026-10-20T12:00:00Z'))
       await activate(page, nav(page, 'Календарь'))
       const grid = page.getByRole('grid')
       const selected = grid.getByRole('button', { name: /20 октября/ })
@@ -491,9 +496,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await activate(page, remove)
       await activate(page, button(page, 'Удалить тренировку'))
       await activate(page, confirm.getByRole('button', { name: 'Удалить', exact: true }))
-      await expect(page).toHaveURL(/\/workouts$/)
-      await expect(page.getByText('Пока нет тренировок')).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'История' })).toBeFocused()
+      await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
+      await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
+      await expect(selected).toBeFocused()
       await expect(page.getByRole('status').filter({ hasText: 'Тренировка удалена' })).toBeVisible()
       await activate(page, nav(page, 'Профиль'))
       await activate(page, button(page, 'Выйти'))

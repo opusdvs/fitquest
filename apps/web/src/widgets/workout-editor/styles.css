@@ -57,15 +57,6 @@
   .workout-editor__fields > [data-add-exercise] { justify-self: start; }
   .workout-editor__actions > .fq-button:first-child { min-inline-size: 148px; }
 }
-.workout-editor__sr-context {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .workout-editor__panel {
   min-inline-size: 0;
   border: var(--fq-border-width-default) solid var(--fq-color-border-surface);
