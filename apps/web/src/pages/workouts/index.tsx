@@ -8,7 +8,6 @@ import { formatWorkoutTime } from '../../shared/lib/workout-time'
 import { useCreateWorkout } from '../../features/create-workout'
 import { Button, ContentState, Dialog, ListRow, Notice } from '../../shared/ui'
 import { WorkoutEditor } from '../../widgets/workout-editor'
-import { WorkoutSummary } from './workout-summary'
 import './styles.css'
 
 type Props = { api: WorkoutApi; timeZone: string }
@@ -319,7 +318,7 @@ function WorkoutDetails({ api, exerciseApi, timeZone, id }: CatalogProps & { id:
       : query.isRefetchError && deleteState === 'closed' && <ContentState state="refresh-error" title="Не удалось обновить тренировку"
           action={<Button tone="text" onClick={() => void query.refetch()}>Повторить</Button>} />}
     <WorkoutEditor key={editorVersion} workout={draftSource} api={api} exerciseApi={exerciseApi} timeZone={timeZone}
-      onEditingChange={setEditing} summary={<WorkoutSummary workout={draftSource} />} savedFeedback={feedback} focusHeadingOnMount={restoreFocus.current}
+      onEditingChange={setEditing} savedFeedback={feedback} focusHeadingOnMount={restoreFocus.current}
       onBack={() => void navigate(back)} onSaved={onSaved} onDelete={confirmDelete} />
     {deleteState !== 'closed' && <Dialog open layout="wide" initialFocusRef={cancelRef}
       closeOnEscape={!busy && !verifying} onClose={closeDialog}

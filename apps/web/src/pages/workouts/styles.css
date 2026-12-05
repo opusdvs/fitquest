@@ -118,37 +118,3 @@
 .workout-details[data-delete-state='available'] .fq-dialog__actions > .fq-button {
   flex: 1 1 44%;
 }
-
-.workout-summary {
-  margin: 0;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-  border: var(--fq-border-width-default) solid var(--fq-color-border-surface);
-  border-radius: var(--fq-radius-control);
-  font-variant-numeric: tabular-nums;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
-  gap: var(--fq-space-inline-tight);
-  padding: var(--fq-space-inline-standard);
-  background: var(--fq-color-bg-accent-subtle);
-}
-
-.workout-summary > div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.workout-summary dt {
-  color: var(--fq-color-text-secondary);
-  font-size: var(--fq-type-label-small-size);
-  line-height: var(--fq-type-label-small-line-height);
-}
-
-.workout-summary dd {
-  margin: 0;
-  font-size: var(--fq-type-body-default-size);
-  font-weight: var(--fq-type-body-numeric-weight);
-  line-height: var(--fq-type-body-default-line-height);
-}

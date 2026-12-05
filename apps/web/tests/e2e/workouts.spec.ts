@@ -387,7 +387,6 @@ test('сохраняет упражнения без подходов, пуст�
   await expect(cards.getByRole('heading')).toHaveText([/Приседания/, /Жим гантелей лёжа/, /Бег/])
   await expect(cards.first().getByRole('button', { name: /^Подход №/ })).toHaveCount(0)
   await expect(cards.nth(1).locator('[data-set-key]')).toContainText(['——', '—8 повт.'])
-  await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '3', '8', '8 мин 30 с'])
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
@@ -407,5 +406,4 @@ test('сохраняет упражнения без подходов, пуст�
   await page.reload()
   await expect(cards.nth(1).locator('[data-set-key]')).toContainText(['——', '0 кг8 повт.'])
   await expect(cards.last().getByRole('button', { name: /^Подход №/ })).toHaveCount(0)
-  await expect(page.getByLabel('Сводка тренировки').locator('dd')).toHaveText(['3', '2', '8', '0 кг'])
 })

@@ -25,7 +25,7 @@ FQ-206 добавляет режим `Dark` к исходному `Light`. Си�
 | Роль Figma | Алиас Light | Light | Алиас Dark | Dark | Применение |
 | --- | --- | --- | --- | --- | --- |
 | `color/bg/page` | `palette/warm` | `#F8F7F2` | `palette/dark-101211` | `#101211` | Фон страницы |
-| `color/bg/accent-subtle` | `palette/mint` | `#E5F5EF` | `palette/dark-263d35` | `#263D35` | Акцентная подложка сводки и номера упражнения |
+| `color/bg/accent-subtle` | `palette/mint` | `#E5F5EF` | `palette/dark-263d35` | `#263D35` | Акцентная подложка номера упражнения |
 | `color/bg/surface` | `palette/white` | `#FFFFFF` | `palette/dark-202321` | `#202321` | Поверхность поля, карточки и диалога |
 | `color/text/primary` | `palette/ink` | `#17212E` | `palette/dark-f1f3f2` | `#F1F3F2` | Основной текст |
 | `color/text/secondary` | `palette/muted` | `#526173` | `palette/dark-c2c8c5` | `#C2C8C5` | Вторичный текст и подсказки |
