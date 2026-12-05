@@ -28,3 +28,29 @@
     max-inline-size: calc(100% - 2 * var(--fq-space-page-compact));
   }
 }
+
+.create-exercise-details {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+  min-inline-size: 0;
+}
+
+.create-exercise-equipment {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.create-exercise-equipment legend {
+  padding: 0;
+  font-size: var(--fq-type-label-default-size);
+  font-weight: var(--fq-type-label-default-weight);
+  line-height: var(--fq-type-label-default-line-height);
+}
+
+.create-exercise-equipment__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  column-gap: var(--fq-space-inline-standard);
+}

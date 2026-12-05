@@ -170,6 +170,7 @@ func TestContractHTTP(t *testing.T) {
 		token,
 		"",
 	), 204, "")
+	check(catalogRequest("DELETE", "/exercises/"+strengthExerciseID+"/favorite", token, ""), 204, "")
 	check(cookieRequest("/auth/logout", cookie), 204, "")
 	checkContractRateLimits(t, c)
 	checkContractUnavailable(
@@ -206,6 +207,8 @@ func contractProtectedRequests(workoutPath, workoutBody string) []contractReques
 		{method: "GET", path: "/exercise-categories", body: ""},
 		{method: "GET", path: "/exercises", body: ""},
 		{method: "GET", path: "/exercises/" + strengthExerciseID + "/history"},
+		{method: "PUT", path: "/exercises/" + strengthExerciseID + "/favorite"},
+		{method: "DELETE", path: "/exercises/" + strengthExerciseID + "/favorite"},
 		{method: "POST", path: "/exercises", body: exerciseBody},
 		{method: "GET", path: "/workouts", body: ""},
 		{method: "POST", path: "/workouts", body: workoutBody},
@@ -223,6 +226,8 @@ func checkContractProtected(check contractCheck, protected []contractRequest, to
 		switch r.method {
 		case "POST":
 			status = 201
+		case "PUT":
+			status = 204
 		case "DELETE":
 			// Delete after validation of the other operation/status combinations.
 			continue
@@ -347,6 +352,10 @@ func checkContractRejections(
 			request: contractRequest{method: "GET", path: "/calendar?month=0000-01", body: ""},
 			status:  422, code: api.ErrorCodeValidationFailed,
 		},
+	}
+	for _, method := range []string{"PUT", "DELETE"} {
+		check(catalogRequest(method, "/exercises/invalid/favorite", token, ""), 400, api.ErrorCodeBadRequest)
+		check(catalogRequest(method, "/exercises/"+uuid.NewString()+"/favorite", token, ""), 404, api.ErrorCodeNotFound)
 	}
 	for _, test := range rejections {
 		check(test.request.withToken(token), test.status, test.code)

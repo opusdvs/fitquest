@@ -131,13 +131,39 @@ export interface paths {
         };
         /**
          * Получить доступные упражнения
-         * @description Возвращает предустановленные и личные упражнения текущего пользователя.
+         * @description Возвращает предустановленные и личные упражнения текущего пользователя. Все заданные фильтры должны совпасть.
          */
         get: operations["listExercises"];
         put?: never;
         /** Создать личное упражнение */
         post: operations["createExercise"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exercises/{exerciseId}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exerciseId: components["schemas"]["Identifier"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Добавить упражнение в избранное
+         * @description Повторный запрос возвращает 204. Недоступное упражнение возвращает 404.
+         */
+        put: operations["addExerciseFavorite"];
+        post?: never;
+        /**
+         * Удалить упражнение из избранного
+         * @description Повторный запрос возвращает 204. Недоступное упражнение возвращает 404.
+         */
+        delete: operations["removeExerciseFavorite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -293,12 +319,23 @@ export interface components {
         };
         /** @enum {string} */
         ExerciseType: "strength" | "cardio";
+        /** @enum {string} */
+        ExerciseEquipment: "barbell" | "dumbbell" | "kettlebell" | "machine" | "cable" | "smith" | "band" | "bodyweight";
+        /** @enum {string} */
+        ExerciseMovementType: "single_joint" | "multi_joint";
+        /** @description Названия отличаются друг от друга и от основного после нормализации пробелов, регистра и е/ё. */
+        ExerciseAlternatives: components["schemas"]["ExerciseName"][];
+        ExerciseEquipmentList: components["schemas"]["ExerciseEquipment"][];
         /** @description Название содержит от 1 до 120 символов после удаления внешних пробелов. */
         ExerciseName: string;
         CreateExerciseInput: {
             categoryId: components["schemas"]["Identifier"];
             name: components["schemas"]["ExerciseName"];
             type: components["schemas"]["ExerciseType"];
+            alternatives?: components["schemas"]["ExerciseAlternatives"];
+            equipment?: components["schemas"]["ExerciseEquipmentList"];
+            /** @description Не задаётся для кардио. */
+            movementType?: components["schemas"]["ExerciseMovementType"];
         };
         Exercise: {
             id: components["schemas"]["Identifier"];
@@ -310,6 +347,11 @@ export interface components {
              * @enum {string}
              */
             scope: "preset" | "personal";
+            alternatives: components["schemas"]["ExerciseAlternatives"];
+            equipment: components["schemas"]["ExerciseEquipmentList"];
+            movementType?: components["schemas"]["ExerciseMovementType"];
+            /** @description Упражнение в избранном текущего пользователя. */
+            favorite: boolean;
         };
         StrengthSet: {
             /**
@@ -507,9 +549,9 @@ export interface components {
                 /**
                  * @example [
                  *       {
-                 *         "id": "38f6197a-d7a3-479c-b99b-e9ed0d7f0020",
-                 *         "code": "upper-body",
-                 *         "name": "Верх тела"
+                 *         "id": "37a54358-a572-509e-8bfe-47d366934cb5",
+                 *         "code": "chest",
+                 *         "name": "Грудь"
                  *       }
                  *     ]
                  */
@@ -527,11 +569,20 @@ export interface components {
                 /**
                  * @example [
                  *       {
-                 *         "id": "38f6197a-d7a3-479c-b99b-e9ed0d7f0021",
-                 *         "categoryId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0020",
-                 *         "name": "Жим гантелей",
+                 *         "id": "50fcfdbe-c90f-5eef-bc04-cc794b1f0330",
+                 *         "categoryId": "37a54358-a572-509e-8bfe-47d366934cb5",
+                 *         "name": "Жим гантелей лёжа",
                  *         "type": "strength",
-                 *         "scope": "personal"
+                 *         "scope": "preset",
+                 *         "alternatives": [
+                 *           "Жим гантелей",
+                 *           "Dumbbell bench press"
+                 *         ],
+                 *         "equipment": [
+                 *           "dumbbell"
+                 *         ],
+                 *         "movementType": "multi_joint",
+                 *         "favorite": false
                  *       }
                  *     ]
                  */
@@ -549,10 +600,13 @@ export interface components {
                 /**
                  * @example {
                  *       "id": "38f6197a-d7a3-479c-b99b-e9ed0d7f0021",
-                 *       "categoryId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0020",
+                 *       "categoryId": "37a54358-a572-509e-8bfe-47d366934cb5",
                  *       "name": "Жим гантелей",
                  *       "type": "strength",
-                 *       "scope": "personal"
+                 *       "scope": "personal",
+                 *       "alternatives": [],
+                 *       "equipment": [],
+                 *       "favorite": false
                  *     }
                  */
                 "application/json": components["schemas"]["Exercise"];
@@ -862,7 +916,7 @@ export interface components {
         WorkoutId: components["schemas"]["Identifier"];
         /**
          * @description Ограничить выборку категорией. Для неизвестной категории список пуст.
-         * @example 38f6197a-d7a3-479c-b99b-e9ed0d7f0020
+         * @example 37a54358-a572-509e-8bfe-47d366934cb5
          */
         CategoryFilter: components["schemas"]["Identifier"];
         /** @description Максимальное количество записей на странице. */
@@ -909,11 +963,12 @@ export interface components {
                 "application/json": components["schemas"]["UpdateProfileInput"];
             };
         };
+        /** @description Максимальный размер JSON-тела составляет 32 КиБ. */
         CreateExercise: {
             content: {
                 /**
                  * @example {
-                 *       "categoryId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0020",
+                 *       "categoryId": "37a54358-a572-509e-8bfe-47d366934cb5",
                  *       "name": "Жим гантелей",
                  *       "type": "strength"
                  *     }
@@ -929,7 +984,7 @@ export interface components {
                  *       "startedAt": "2026-11-30T22:15:00+02:00",
                  *       "exercises": [
                  *         {
-                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0042",
+                 *           "exerciseId": "50fcfdbe-c90f-5eef-bc04-cc794b1f0330",
                  *           "sets": [
                  *             {
                  *               "type": "strength",
@@ -939,7 +994,7 @@ export interface components {
                  *           ]
                  *         },
                  *         {
-                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0046",
+                 *           "exerciseId": "31114a1c-91db-5f94-9012-4c057336f45c",
                  *           "sets": [
                  *             {
                  *               "type": "cardio",
@@ -963,7 +1018,7 @@ export interface components {
                  *       "exercises": [
                  *         {
                  *           "id": "38f6197a-d7a3-479c-b99b-e9ed0d7f0031",
-                 *           "exerciseId": "38f6197a-d7a3-479c-b99b-e9ed0d7f0042",
+                 *           "exerciseId": "50fcfdbe-c90f-5eef-bc04-cc794b1f0330",
                  *           "sets": [
                  *             {
                  *               "type": "strength",
@@ -1157,9 +1212,15 @@ export interface operations {
             query?: {
                 /**
                  * @description Ограничить выборку категорией. Для неизвестной категории список пуст.
-                 * @example 38f6197a-d7a3-479c-b99b-e9ed0d7f0020
+                 * @example 37a54358-a572-509e-8bfe-47d366934cb5
                  */
                 categoryId?: components["parameters"]["CategoryFilter"];
+                /** @description Поиск по названию или альтернативным названиям без учёта регистра и различий е/ё, с нормализацией пробелов. */
+                q?: string;
+                equipment?: components["schemas"]["ExerciseEquipment"];
+                type?: components["schemas"]["ExerciseType"];
+                movementType?: components["schemas"]["ExerciseMovementType"];
+                favoritesOnly?: boolean;
             };
             header?: never;
             path?: never;
@@ -1194,6 +1255,72 @@ export interface operations {
             403: components["responses"]["OriginRejected"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    addExerciseFavorite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Origin веб-приложения. Сервер отклоняет запрос с отсутствующим, повторным или несовпадающим значением. В браузере заголовок добавляется автоматически.
+                 * @example https://fitquest.example
+                 */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                exerciseId: components["schemas"]["Identifier"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Избранное обновлено. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SessionRequired"];
+            403: components["responses"]["OriginRejected"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    removeExerciseFavorite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Origin веб-приложения. Сервер отклоняет запрос с отсутствующим, повторным или несовпадающим значением. В браузере заголовок добавляется автоматически.
+                 * @example https://fitquest.example
+                 */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                exerciseId: components["schemas"]["Identifier"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Избранное обновлено. */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SessionRequired"];
+            403: components["responses"]["OriginRejected"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -97,7 +97,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       const dialog = page.getByRole('dialog')
       const name = `Личное упражнение ${randomUUID()}`
       await dialog.getByLabel('Название', { exact: true }).fill(name)
-      await dialog.getByLabel('Категория', { exact: true }).selectOption({ label: 'Верх тела' })
+      await dialog.getByLabel('Категория', { exact: true }).selectOption({ label: 'Грудь' })
       await dialog.getByLabel('Тип упражнения', { exact: true }).selectOption({ label: 'Силовое' })
       const exerciseResponse = page.waitForResponse(response =>
         response.request().method() === 'POST' && response.url().endsWith('/api/v1/exercises'))
@@ -203,7 +203,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByText('Пока нет тренировок', { exact: true })).toBeVisible()
       await expect(page.locator(`a[href="${detailPath}"]`)).toHaveCount(0)
       await nav(page, 'Упражнения').click()
-      await expect(page.getByText('Жим гантелей', { exact: true }).filter({ visible: true })).toBeVisible()
+      await expect(page.getByText('Жим гантелей лёжа', { exact: true }).filter({ visible: true })).toBeVisible()
       await expect(page.getByText(name, { exact: true })).toHaveCount(0)
       await nav(page, 'Календарь').click()
       await expect(page).toHaveURL(new RegExp(`month=${month}`))

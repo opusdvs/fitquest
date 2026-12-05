@@ -23,17 +23,25 @@ type AccountCredential struct {
 }
 
 type Exercise struct {
-	ID         pgtype.UUID
-	CategoryID pgtype.UUID
-	Name       string
-	Type       string
-	OwnerID    pgtype.UUID
+	ID           pgtype.UUID
+	CategoryID   pgtype.UUID
+	Name         string
+	Type         string
+	OwnerID      pgtype.UUID
+	Alternatives []string
+	Equipment    []string
+	MovementType pgtype.Text
 }
 
 type ExerciseCategory struct {
 	ID   pgtype.UUID
 	Code string
 	Name string
+}
+
+type ExerciseFavorite struct {
+	AccountID  pgtype.UUID
+	ExerciseID pgtype.UUID
 }
 
 type RefreshToken struct {

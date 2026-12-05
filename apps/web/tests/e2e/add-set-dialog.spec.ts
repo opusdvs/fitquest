@@ -5,14 +5,14 @@ test.use({ locale: 'ru-RU', timezoneId: 'America/New_York' })
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   for (const scenario of [
-    { exercise: 'Жим гантелей', field: 'Вес', value: '0', values: ['0 кг', '—'] },
+    { exercise: 'Жим гантелей лёжа', field: 'Вес', value: '0', values: ['0 кг', '—'] },
     { exercise: 'Бег', field: 'Дистанция', value: '1,234', values: ['—', '1,234 км'] },
   ]) {
     test(`диалог подхода при заполнении тренировки, ${scenario.exercise}, ${viewport.width}px`, async ({ page }, info) => {
       await page.setViewportSize(viewport)
       await signIn(page)
       await newWorkout(page)
-      await updateWorkout(page, () => selectExercise(page, 'Приседания'))
+      await updateWorkout(page, () => selectExercise(page, 'Приседания со штангой'))
       await updateWorkout(page, () => selectExercise(page, scenario.exercise))
       const rows = page.locator('[data-exercise-key]')
       const opener = rows.nth(1).getByRole('button', { name: 'Добавить подход', exact: true })

@@ -37,10 +37,16 @@ func (s Store) ListCategories(ctx context.Context) ([]exercises.Category, error)
 	return result, nil
 }
 
-func (s Store) ListAvailable(ctx context.Context, owner uuid.UUID, category *uuid.UUID) ([]exercises.Exercise, error) {
-	params := db.ListAvailableExercisesParams{OwnerID: key(owner)}
-	if category != nil {
-		params.CategoryID = key(*category)
+func (s Store) ListAvailable(ctx context.Context, owner uuid.UUID, filters exercises.Filters) ([]exercises.Exercise, error) {
+	params := db.ListAvailableExercisesParams{
+		OwnerID:       key(owner),
+		Equipment:     optionalText(string(filters.Equipment)),
+		Type:          optionalText(string(filters.Type)),
+		MovementType:  optionalText(string(filters.MovementType)),
+		FavoritesOnly: filters.FavoritesOnly,
+	}
+	if filters.CategoryID != nil {
+		params.CategoryID = key(*filters.CategoryID)
 	}
 	rows, err := s.queries.ListAvailableExercises(ctx, params)
 	if err != nil {
@@ -48,7 +54,9 @@ func (s Store) ListAvailable(ctx context.Context, owner uuid.UUID, category *uui
 	}
 	result := make([]exercises.Exercise, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, exercise(row))
+		item := exercise(row.Exercise)
+		item.Favorite = row.Favorite
+		result = append(result, item)
 	}
 	return result, nil
 }
@@ -67,7 +75,55 @@ func FindAvailable(ctx context.Context, queries *db.Queries, owner, id uuid.UUID
 
 func (s Store) CreatePersonal(ctx context.Context, owner, session uuid.UUID, value exercises.Exercise) (exercises.Exercise, error) {
 	var row db.Exercise
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+	err := s.withActiveSession(ctx, owner, session, func(queries *db.Queries) error {
+		equipment := make([]string, 0, len(value.Equipment))
+		for _, entry := range value.Equipment {
+			equipment = append(equipment, string(entry))
+		}
+		var movement pgtype.Text
+		if value.MovementType != nil {
+			movement = optionalText(string(*value.MovementType))
+		}
+		var err error
+		row, err = queries.CreatePersonalExercise(ctx, db.CreatePersonalExerciseParams{
+			ID: key(value.ID), CategoryID: key(value.CategoryID), Name: value.Name,
+			Type: string(value.Type), OwnerID: key(owner),
+			Alternatives: value.Alternatives, Equipment: equipment, MovementType: movement,
+		})
+		return err
+	})
+	var constraint *pgconn.PgError
+	if errors.As(err, &constraint) && constraint.Code == "23503" && constraint.ConstraintName == "exercises_category_fk" {
+		return exercises.Exercise{}, exercises.ErrNotFound
+	}
+	if err != nil {
+		return exercises.Exercise{}, err
+	}
+	return exercise(row), nil
+}
+
+func (s Store) SetFavorite(ctx context.Context, owner, session, exerciseID uuid.UUID, favorite bool) error {
+	return s.withActiveSession(ctx, owner, session, func(queries *db.Queries) error {
+		if _, err := FindAvailable(ctx, queries, owner, exerciseID); err != nil {
+			return err
+		}
+		if favorite {
+			return queries.AddExerciseFavorite(ctx, db.AddExerciseFavoriteParams{
+				AccountID: key(owner), ExerciseID: key(exerciseID),
+			})
+		}
+		return queries.RemoveExerciseFavorite(ctx, db.RemoveExerciseFavoriteParams{
+			AccountID: key(owner), ExerciseID: key(exerciseID),
+		})
+	})
+}
+
+func (s Store) withActiveSession(
+	ctx context.Context,
+	owner, session uuid.UUID,
+	action func(*db.Queries) error,
+) error {
+	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
 		// Match the lock order used by logout and account blocking.
 		accounts, err := userdb.New(queries).LockAccounts(ctx, []uuid.UUID{owner})
@@ -86,20 +142,8 @@ func (s Store) CreatePersonal(ctx context.Context, owner, session uuid.UUID, val
 		if err != nil {
 			return err
 		}
-		row, err = queries.CreatePersonalExercise(ctx, db.CreatePersonalExerciseParams{
-			ID: key(value.ID), CategoryID: key(value.CategoryID), Name: value.Name,
-			Type: string(value.Type), OwnerID: key(owner),
-		})
-		return err
+		return action(queries)
 	})
-	var constraint *pgconn.PgError
-	if errors.As(err, &constraint) && constraint.Code == "23503" && constraint.ConstraintName == "exercises_category_fk" {
-		return exercises.Exercise{}, exercises.ErrNotFound
-	}
-	if err != nil {
-		return exercises.Exercise{}, err
-	}
-	return exercise(row), nil
 }
 
 func DeletePersonalExercises(ctx context.Context, queries *db.Queries, owner uuid.UUID) error {
@@ -107,8 +151,24 @@ func DeletePersonalExercises(ctx context.Context, queries *db.Queries, owner uui
 }
 
 func exercise(row db.Exercise) exercises.Exercise {
-	return exercises.Exercise{ID: row.ID.Bytes, CategoryID: row.CategoryID.Bytes, Name: row.Name,
-		Type: exercises.Type(row.Type), Personal: row.OwnerID.Valid}
+	result := exercises.Exercise{
+		ID: row.ID.Bytes, CategoryID: row.CategoryID.Bytes, Name: row.Name,
+		Type: exercises.Type(row.Type), Personal: row.OwnerID.Valid,
+		Alternatives: append([]string{}, row.Alternatives...),
+		Equipment:    make([]exercises.Equipment, 0, len(row.Equipment)),
+	}
+	for _, entry := range row.Equipment {
+		result.Equipment = append(result.Equipment, exercises.Equipment(entry))
+	}
+	if row.MovementType.Valid {
+		movement := exercises.MovementType(row.MovementType.String)
+		result.MovementType = &movement
+	}
+	return result
+}
+
+func optionalText(value string) pgtype.Text {
+	return pgtype.Text{String: value, Valid: value != ""}
 }
 
 func key(id uuid.UUID) pgtype.UUID {

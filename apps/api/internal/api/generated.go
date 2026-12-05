@@ -90,6 +90,60 @@ func (e ExerciseScope) Valid() bool {
 	}
 }
 
+// Defines values for ExerciseEquipment.
+const (
+	Band       ExerciseEquipment = "band"
+	Barbell    ExerciseEquipment = "barbell"
+	Bodyweight ExerciseEquipment = "bodyweight"
+	Cable      ExerciseEquipment = "cable"
+	Dumbbell   ExerciseEquipment = "dumbbell"
+	Kettlebell ExerciseEquipment = "kettlebell"
+	Machine    ExerciseEquipment = "machine"
+	Smith      ExerciseEquipment = "smith"
+)
+
+// Valid indicates whether the value is a known member of the ExerciseEquipment enum.
+func (e ExerciseEquipment) Valid() bool {
+	switch e {
+	case Band:
+		return true
+	case Barbell:
+		return true
+	case Bodyweight:
+		return true
+	case Cable:
+		return true
+	case Dumbbell:
+		return true
+	case Kettlebell:
+		return true
+	case Machine:
+		return true
+	case Smith:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExerciseMovementType.
+const (
+	MultiJoint  ExerciseMovementType = "multi_joint"
+	SingleJoint ExerciseMovementType = "single_joint"
+)
+
+// Valid indicates whether the value is a known member of the ExerciseMovementType enum.
+func (e ExerciseMovementType) Valid() bool {
+	switch e {
+	case MultiJoint:
+		return true
+	case SingleJoint:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExerciseType.
 const (
 	ExerciseTypeCardio   ExerciseType = "cardio"
@@ -188,7 +242,13 @@ type CardioSetType string
 
 // CreateExerciseInput defines model for CreateExerciseInput.
 type CreateExerciseInput struct {
-	CategoryId Identifier `json:"categoryId"`
+	// Alternatives Названия отличаются друг от друга и от основного после нормализации пробелов, регистра и е/ё.
+	Alternatives *ExerciseAlternatives  `json:"alternatives,omitempty"`
+	CategoryId   Identifier             `json:"categoryId"`
+	Equipment    *ExerciseEquipmentList `json:"equipment,omitempty"`
+
+	// MovementType Не задаётся для кардио.
+	MovementType *ExerciseMovementType `json:"movementType,omitempty"`
 
 	// Name Название содержит от 1 до 120 символов после удаления внешних пробелов.
 	Name ExerciseName `json:"name"`
@@ -222,8 +282,15 @@ type ErrorCode string
 
 // Exercise defines model for Exercise.
 type Exercise struct {
-	CategoryId Identifier `json:"categoryId"`
-	Id         Identifier `json:"id"`
+	// Alternatives Названия отличаются друг от друга и от основного после нормализации пробелов, регистра и е/ё.
+	Alternatives ExerciseAlternatives  `json:"alternatives"`
+	CategoryId   Identifier            `json:"categoryId"`
+	Equipment    ExerciseEquipmentList `json:"equipment"`
+
+	// Favorite Упражнение в избранном текущего пользователя.
+	Favorite     bool                  `json:"favorite"`
+	Id           Identifier            `json:"id"`
+	MovementType *ExerciseMovementType `json:"movementType,omitempty"`
 
 	// Name Название содержит от 1 до 120 символов после удаления внешних пробелов.
 	Name ExerciseName `json:"name"`
@@ -236,6 +303,9 @@ type Exercise struct {
 // ExerciseScope Источник упражнения, общий каталог или личный каталог текущего пользователя.
 type ExerciseScope string
 
+// ExerciseAlternatives Названия отличаются друг от друга и от основного после нормализации пробелов, регистра и е/ё.
+type ExerciseAlternatives = []ExerciseName
+
 // ExerciseCategory defines model for ExerciseCategory.
 type ExerciseCategory struct {
 	// Code Стабильный код категории.
@@ -243,6 +313,12 @@ type ExerciseCategory struct {
 	Id   Identifier `json:"id"`
 	Name string     `json:"name"`
 }
+
+// ExerciseEquipment defines model for ExerciseEquipment.
+type ExerciseEquipment string
+
+// ExerciseEquipmentList defines model for ExerciseEquipmentList.
+type ExerciseEquipmentList = []ExerciseEquipment
 
 // ExerciseHistory defines model for ExerciseHistory.
 type ExerciseHistory struct {
@@ -260,6 +336,9 @@ type ExerciseHistoryEntry struct {
 	StartedAt WorkoutInstant `json:"startedAt"`
 	WorkoutId Identifier     `json:"workoutId"`
 }
+
+// ExerciseMovementType defines model for ExerciseMovementType.
+type ExerciseMovementType string
 
 // ExerciseName Название содержит от 1 до 120 символов после удаления внешних пробелов.
 type ExerciseName = string
@@ -546,10 +625,29 @@ type GetCalendarMonthParams struct {
 type ListExercisesParams struct {
 	// CategoryId Ограничить выборку категорией. Для неизвестной категории список пуст.
 	CategoryId *CategoryFilter `form:"categoryId,omitempty" json:"categoryId,omitempty"`
+
+	// Q Поиск по названию или альтернативным названиям без учёта регистра и различий е/ё, с нормализацией пробелов.
+	Q             *string               `form:"q,omitempty" json:"q,omitempty"`
+	Equipment     *ExerciseEquipment    `form:"equipment,omitempty" json:"equipment,omitempty"`
+	Type          *ExerciseType         `form:"type,omitempty" json:"type,omitempty"`
+	MovementType  *ExerciseMovementType `form:"movementType,omitempty" json:"movementType,omitempty"`
+	FavoritesOnly *bool                 `form:"favoritesOnly,omitempty" json:"favoritesOnly,omitempty"`
 }
 
 // CreateExerciseParams defines parameters for CreateExercise.
 type CreateExerciseParams struct {
+	// Origin Origin веб-приложения. Сервер отклоняет запрос с отсутствующим, повторным или несовпадающим значением. В браузере заголовок добавляется автоматически.
+	Origin Origin `json:"Origin"`
+}
+
+// RemoveExerciseFavoriteParams defines parameters for RemoveExerciseFavorite.
+type RemoveExerciseFavoriteParams struct {
+	// Origin Origin веб-приложения. Сервер отклоняет запрос с отсутствующим, повторным или несовпадающим значением. В браузере заголовок добавляется автоматически.
+	Origin Origin `json:"Origin"`
+}
+
+// AddExerciseFavoriteParams defines parameters for AddExerciseFavorite.
+type AddExerciseFavoriteParams struct {
 	// Origin Origin веб-приложения. Сервер отклоняет запрос с отсутствующим, повторным или несовпадающим значением. В браузере заголовок добавляется автоматически.
 	Origin Origin `json:"Origin"`
 }
@@ -750,6 +848,12 @@ type ServerInterface interface {
 	// CreateExercise Создать личное упражнение
 	// (POST /exercises)
 	CreateExercise(w http.ResponseWriter, r *http.Request, params CreateExerciseParams)
+	// RemoveExerciseFavorite Удалить упражнение из избранного
+	// (DELETE /exercises/{exerciseId}/favorite)
+	RemoveExerciseFavorite(w http.ResponseWriter, r *http.Request, exerciseId Identifier, params RemoveExerciseFavoriteParams)
+	// AddExerciseFavorite Добавить упражнение в избранное
+	// (PUT /exercises/{exerciseId}/favorite)
+	AddExerciseFavorite(w http.ResponseWriter, r *http.Request, exerciseId Identifier, params AddExerciseFavoriteParams)
 	// ListExerciseHistory Получить историю выполнения упражнения
 	// (GET /exercises/{exerciseId}/history)
 	ListExerciseHistory(w http.ResponseWriter, r *http.Request, exerciseId Identifier, params ListExerciseHistoryParams)
@@ -1034,6 +1138,71 @@ func (siw *ServerInterfaceWrapper) ListExercises(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "equipment" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "equipment", r.URL.Query(), &params.Equipment, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "equipment"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "equipment", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "type", r.URL.Query(), &params.Type, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "movementType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "movementType", r.URL.Query(), &params.MovementType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "movementType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "movementType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "favoritesOnly" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "favoritesOnly", r.URL.Query(), &params.FavoritesOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "favoritesOnly"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "favoritesOnly", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListExercises(w, r, params)
 	}))
@@ -1081,6 +1250,114 @@ func (siw *ServerInterfaceWrapper) CreateExercise(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateExercise(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveExerciseFavorite operation middleware
+func (siw *ServerInterfaceWrapper) RemoveExerciseFavorite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "exerciseId" -------------
+	var exerciseId Identifier
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exerciseId", r.PathValue("exerciseId"), &exerciseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exerciseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveExerciseFavoriteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Origin" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Origin")]; found {
+		var Origin Origin
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Origin", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Origin", valueList[0], &Origin, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uri"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Origin", Err: err})
+			return
+		}
+
+		params.Origin = Origin
+
+	} else {
+		err := fmt.Errorf("Header parameter Origin is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Origin", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveExerciseFavorite(w, r, exerciseId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddExerciseFavorite operation middleware
+func (siw *ServerInterfaceWrapper) AddExerciseFavorite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "exerciseId" -------------
+	var exerciseId Identifier
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exerciseId", r.PathValue("exerciseId"), &exerciseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exerciseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddExerciseFavoriteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Origin" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Origin")]; found {
+		var Origin Origin
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Origin", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Origin", valueList[0], &Origin, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uri"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Origin", Err: err})
+			return
+		}
+
+		params.Origin = Origin
+
+	} else {
+		err := fmt.Errorf("Header parameter Origin is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Origin", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddExerciseFavorite(w, r, exerciseId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1597,6 +1874,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/exercise-categories", wrapper.ListExerciseCategories)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/exercises", wrapper.ListExercises)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/exercises", wrapper.CreateExercise)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/exercises/{exerciseId}/favorite", wrapper.RemoveExerciseFavorite)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/exercises/{exerciseId}/favorite", wrapper.AddExerciseFavorite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/exercises/{exerciseId}/history", wrapper.ListExerciseHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workouts", wrapper.ListWorkouts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workouts", wrapper.CreateWorkout)
@@ -3088,6 +3367,374 @@ func (response CreateExercise500JSONResponse) VisitCreateExerciseResponse(w http
 	return err
 }
 
+type RemoveExerciseFavoriteRequestObject struct {
+	ExerciseId Identifier `json:"exerciseId"`
+	Params     RemoveExerciseFavoriteParams
+}
+
+type RemoveExerciseFavoriteResponseObject interface {
+	VisitRemoveExerciseFavoriteResponse(w http.ResponseWriter) error
+}
+
+type RemoveExerciseFavorite204ResponseHeaders struct {
+	CacheControl string
+	XRequestID   RequestId
+}
+
+type RemoveExerciseFavorite204Response struct {
+	Headers RemoveExerciseFavorite204ResponseHeaders
+}
+
+func (response RemoveExerciseFavorite204Response) VisitRemoveExerciseFavoriteResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveExerciseFavorite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RemoveExerciseFavorite400JSONResponse) VisitRemoveExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveExerciseFavorite401JSONResponse struct{ SessionRequiredJSONResponse }
+
+func (response RemoveExerciseFavorite401JSONResponse) VisitRemoveExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+		}
+		w.Header().Set("WWW-Authenticate", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveExerciseFavorite403JSONResponse struct{ OriginRejectedJSONResponse }
+
+func (response RemoveExerciseFavorite403JSONResponse) VisitRemoveExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveExerciseFavorite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RemoveExerciseFavorite404JSONResponse) VisitRemoveExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveExerciseFavorite500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response RemoveExerciseFavorite500JSONResponse) VisitRemoveExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExerciseFavoriteRequestObject struct {
+	ExerciseId Identifier `json:"exerciseId"`
+	Params     AddExerciseFavoriteParams
+}
+
+type AddExerciseFavoriteResponseObject interface {
+	VisitAddExerciseFavoriteResponse(w http.ResponseWriter) error
+}
+
+type AddExerciseFavorite204ResponseHeaders struct {
+	CacheControl string
+	XRequestID   RequestId
+}
+
+type AddExerciseFavorite204Response struct {
+	Headers AddExerciseFavorite204ResponseHeaders
+}
+
+func (response AddExerciseFavorite204Response) VisitAddExerciseFavoriteResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type AddExerciseFavorite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response AddExerciseFavorite400JSONResponse) VisitAddExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExerciseFavorite401JSONResponse struct{ SessionRequiredJSONResponse }
+
+func (response AddExerciseFavorite401JSONResponse) VisitAddExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+		}
+		w.Header().Set("WWW-Authenticate", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExerciseFavorite403JSONResponse struct{ OriginRejectedJSONResponse }
+
+func (response AddExerciseFavorite403JSONResponse) VisitAddExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExerciseFavorite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AddExerciseFavorite404JSONResponse) VisitAddExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExerciseFavorite500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response AddExerciseFavorite500JSONResponse) VisitAddExerciseFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListExerciseHistoryRequestObject struct {
 	ExerciseId Identifier `json:"exerciseId"`
 	Params     ListExerciseHistoryParams
@@ -4408,6 +5055,12 @@ type StrictServerInterface interface {
 	// CreateExercise Создать личное упражнение
 	// (POST /exercises)
 	CreateExercise(ctx context.Context, request CreateExerciseRequestObject) (CreateExerciseResponseObject, error)
+	// RemoveExerciseFavorite Удалить упражнение из избранного
+	// (DELETE /exercises/{exerciseId}/favorite)
+	RemoveExerciseFavorite(ctx context.Context, request RemoveExerciseFavoriteRequestObject) (RemoveExerciseFavoriteResponseObject, error)
+	// AddExerciseFavorite Добавить упражнение в избранное
+	// (PUT /exercises/{exerciseId}/favorite)
+	AddExerciseFavorite(ctx context.Context, request AddExerciseFavoriteRequestObject) (AddExerciseFavoriteResponseObject, error)
 	// ListExerciseHistory Получить историю выполнения упражнения
 	// (GET /exercises/{exerciseId}/history)
 	ListExerciseHistory(ctx context.Context, request ListExerciseHistoryRequestObject) (ListExerciseHistoryResponseObject, error)
@@ -4696,6 +5349,60 @@ func (sh *strictHandler) CreateExercise(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateExerciseResponseObject); ok {
 		if err := validResponse.VisitCreateExerciseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveExerciseFavorite operation middleware
+func (sh *strictHandler) RemoveExerciseFavorite(w http.ResponseWriter, r *http.Request, exerciseId Identifier, params RemoveExerciseFavoriteParams) {
+	var request RemoveExerciseFavoriteRequestObject
+
+	request.ExerciseId = exerciseId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveExerciseFavorite(ctx, request.(RemoveExerciseFavoriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveExerciseFavorite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveExerciseFavoriteResponseObject); ok {
+		if err := validResponse.VisitRemoveExerciseFavoriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddExerciseFavorite operation middleware
+func (sh *strictHandler) AddExerciseFavorite(w http.ResponseWriter, r *http.Request, exerciseId Identifier, params AddExerciseFavoriteParams) {
+	var request AddExerciseFavoriteRequestObject
+
+	request.ExerciseId = exerciseId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddExerciseFavorite(ctx, request.(AddExerciseFavoriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddExerciseFavorite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddExerciseFavoriteResponseObject); ok {
+		if err := validResponse.VisitAddExerciseFavoriteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

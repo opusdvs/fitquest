@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { categoryQueryKey, exerciseQueryKey, exerciseTypeLabels, type ExerciseApi } from '../../entities/exercise'
-import { ApiError, type CreateExerciseInput, type Exercise, type ExerciseCategory } from '../../shared/api'
-import { Button, Dialog, Notice, Select, TextField } from '../../shared/ui'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { categoryQueryKey, exerciseEquipmentLabels, exerciseMovementLabels, exerciseQueryKey, exerciseTypeLabels, type ExerciseApi } from '../../entities/exercise'
+import { ApiError, type CreateExerciseInput, type Exercise, type ExerciseCategory, type ExerciseEquipment, type ExerciseMovementType } from '../../shared/api'
+import { Button, Checkbox, Dialog, Notice, Select, TextField } from '../../shared/ui'
 import './styles.css'
 
 type Field = keyof CreateExerciseInput
@@ -26,12 +26,21 @@ export function CreateExerciseDialog({
   const [name, setName] = useState('')
   const [categoryId, setCategoryId] = useState(initialCategoryId ?? '')
   const [type, setType] = useState<CreateExerciseInput['type'] | ''>('')
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [aliases, setAliases] = useState('')
+  const [equipment, setEquipment] = useState<ExerciseEquipment[]>([])
+  const [movementType, setMovementType] = useState<ExerciseMovementType | ''>('')
+  const detailsId = useId()
   const [errors, setErrors] = useState<Errors>({})
   const [message, setMessage] = useState('')
   const pending = useRef(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const categoryRef = useRef<HTMLSelectElement>(null)
   const typeRef = useRef<HTMLSelectElement>(null)
+  const aliasesRef = useRef<HTMLInputElement>(null)
+  const equipmentRef = useRef<HTMLInputElement>(null)
+  const movementRef = useRef<HTMLSelectElement>(null)
+  const detailsRef = useRef<HTMLButtonElement>(null)
   const retryRef = useRef<HTMLButtonElement>(null)
   const needsCategoryFocus = useRef(false)
   const [errorFocus, setErrorFocus] = useState<Field>()
@@ -57,12 +66,17 @@ export function CreateExerciseDialog({
     if (!errorFocus || mutation.isPending) return
     if (errorFocus === 'name') nameRef.current?.focus()
     else if (errorFocus === 'categoryId') categoryRef.current?.focus()
-    else typeRef.current?.focus()
+    else if (errorFocus === 'type') typeRef.current?.focus()
+    else if (errorFocus === 'alternatives') aliasesRef.current?.focus()
+    else if (errorFocus === 'equipment') equipmentRef.current?.focus()
+    else (movementRef.current ?? detailsRef.current)?.focus()
     setErrorFocus(undefined)
   }, [errorFocus, mutation.isPending])
 
   function focusFirst(next: Errors) {
-    setErrorFocus(next.name ? 'name' : next.categoryId ? 'categoryId' : next.type ? 'type' : undefined)
+    if (next.alternatives || next.equipment || next.movementType) setDetailsOpen(true)
+    setErrorFocus(next.name ? 'name' : next.categoryId ? 'categoryId' : next.type ? 'type'
+      : next.alternatives ? 'alternatives' : next.equipment ? 'equipment' : next.movementType ? 'movementType' : undefined)
   }
 
   function clearError(field: Field) {
@@ -75,10 +89,18 @@ export function CreateExerciseDialog({
     if (pending.current) return
     const normalizedName = name.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')
     const length = Array.from(normalizedName).length
+    const alternatives = aliases.split(',').map(value => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')).filter(Boolean)
+    const normalized = [normalizedName, ...alternatives]
+      .map(value => value.toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\p{White_Space}+/gu, ' '))
     const next: Errors = {}
     if (length < 1 || length > 120 || normalizedName.includes('\0')) next.name = 'Введите название от 1 до 120 символов.'
     if (!categories.some(category => category.id === categoryId)) next.categoryId = 'Выберите доступную категорию.'
     if (!type) next.type = 'Выберите тип упражнения.'
+    if (alternatives.length > 10 || alternatives.some(value => Array.from(value).length > 120 || value.includes('\0'))) {
+      next.alternatives = 'Введите до 10 названий длиной до 120 символов.'
+    } else if (new Set(normalized).size !== normalized.length) {
+      next.alternatives = 'Названия не должны повторяться.'
+    }
     setErrors(next)
     setMessage('')
     if (Object.keys(next).length || !type) {
@@ -89,7 +111,12 @@ export function CreateExerciseDialog({
 
     pending.current = true
     try {
-      const exercise = await mutation.mutateAsync({ name: normalizedName, categoryId, type })
+      const exercise = await mutation.mutateAsync({
+        name: normalizedName, categoryId, type,
+        ...(alternatives.length ? { alternatives } : {}),
+        ...(equipment.length ? { equipment } : {}),
+        ...(type === 'strength' && movementType ? { movementType } : {}),
+      })
       void queryClient.invalidateQueries({ queryKey: exerciseQueryKey })
       onCreated(exercise)
     } catch (error) {
@@ -103,9 +130,10 @@ export function CreateExerciseDialog({
         } else if (error.status === 422) {
           const mapped: Errors = {}
           for (const entry of error.fieldErrors) {
-            const field = entry.field.replace(/^\//, '')
+            const field = entry.field.replace(/^\//, '').split('/')[0]
             if ((entry.location === undefined || entry.location === 'body') &&
-                (field === 'name' || field === 'categoryId' || field === 'type')) mapped[field] = entry.message
+                (field === 'name' || field === 'categoryId' || field === 'type' ||
+                  field === 'alternatives' || field === 'equipment' || field === 'movementType')) mapped[field] = entry.message
           }
           setErrors(mapped)
           setMessage(error.message)
@@ -139,10 +167,50 @@ export function CreateExerciseDialog({
         {!categoriesFetching && !categoriesError && categories.length === 0 && <p role="status">Нет доступных категорий.</p>}
         <Select ref={typeRef} label="Тип упражнения" placeholder="Выберите тип" required error={errors.type}
           value={type} disabled={mutation.isPending}
-          onChange={event => { setType(event.target.value as CreateExerciseInput['type'] | ''); clearError('type') }}>
+          onChange={event => {
+            const value = event.target.value as CreateExerciseInput['type'] | ''
+            setType(value)
+            clearError('type')
+            if (value !== 'strength') { setMovementType(''); clearError('movementType') }
+          }}>
           <option value="strength">{exerciseTypeLabels.strength}</option>
           <option value="cardio">{exerciseTypeLabels.cardio}</option>
         </Select>
+        <Button ref={detailsRef} tone="secondary" aria-expanded={detailsOpen} aria-controls={detailsId}
+          onClick={() => setDetailsOpen(value => !value)}>Дополнительные сведения</Button>
+        <div id={detailsId} hidden={!detailsOpen}>
+          {detailsOpen && <div className="create-exercise-details">
+            <TextField ref={aliasesRef} label="Альтернативные названия" value={aliases}
+              hint="До 10 названий через запятую." error={errors.alternatives}
+              onChange={event => { setAliases(event.target.value); clearError('alternatives') }} readOnly={mutation.isPending} />
+            <fieldset className="create-exercise-equipment" disabled={mutation.isPending}
+              aria-invalid={errors.equipment ? true : undefined}
+              aria-describedby={errors.equipment ? `${detailsId}-equipment-error` : undefined}>
+              <legend>Оборудование</legend>
+              <div className="create-exercise-equipment__options">
+                {Object.entries(exerciseEquipmentLabels).map(([value, label], index) => (
+                  <Checkbox key={value} ref={index === 0 ? equipmentRef : undefined} label={label}
+                    checked={equipment.includes(value as ExerciseEquipment)}
+                    aria-invalid={errors.equipment ? true : undefined}
+                    aria-describedby={errors.equipment ? `${detailsId}-equipment-error` : undefined}
+                    onChange={event => {
+                      const entry = value as ExerciseEquipment
+                      const checked = event.target.checked
+                      setEquipment(previous => checked ? [...previous, entry] : previous.filter(item => item !== entry))
+                      clearError('equipment')
+                    }} />
+                ))}
+              </div>
+              {errors.equipment && <p className="fq-field-error" id={`${detailsId}-equipment-error`}>{errors.equipment}</p>}
+            </fieldset>
+            {type === 'strength' && <Select ref={movementRef} label="Характер упражнения" value={movementType}
+              error={errors.movementType} disabled={mutation.isPending}
+              onChange={event => { setMovementType(event.target.value as ExerciseMovementType | ''); clearError('movementType') }}>
+              <option value="">Не указан</option>
+              {Object.entries(exerciseMovementLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>}
+          </div>}
+        </div>
         <div className="create-exercise-actions">
           <Button type="submit" loadingLabel={mutation.isPending ? 'Сохраняем…' : undefined}
             disabled={categoriesFetching || categoriesError || categories.length === 0}>Сохранить</Button>

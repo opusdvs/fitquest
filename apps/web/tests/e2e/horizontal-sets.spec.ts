@@ -16,7 +16,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     expect(categories.status()).toBe(200)
     const categoryId = (await categories.json())[0].id
     const bench = 'Жим лёжа (наклон) · штанга'
-    const run = 'Беговая дорожка'
+    const run = 'Личное кардио · дорожка'
     async function exercise(name: string, type: string) {
       const result = await page.request.post('/api/v1/exercises', { headers, data: { categoryId, name, type } })
       expect(result.status()).toBe(201)
@@ -127,12 +127,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await time.fill('16:47')
     await updateWorkout(page, () => page.getByRole('button', { name: /Начало тренировки/ }).focus())
     await button(page, 'Добавить упражнение').click()
-    await updateWorkout(page, () => page.getByRole('dialog').getByRole('button', { name: /^Приседания/ }).click())
+    await updateWorkout(page, () => page.getByRole('dialog').getByText('Приседания со штангой', { exact: true }).click())
     await rows.nth(1).getByRole('button', { name: `Подход №5: ${bench}` }).click()
     await updateWorkout(page, () => page.getByRole('dialog').getByRole('button', { name: 'Удалить подход' }).click())
     await page.reload()
     await expect(page.getByRole('button', { name: /Начало тренировки/ })).toContainText('6 декабря 2026 г. · 16:47')
-    await expect(rows.last().getByRole('heading', { name: 'Приседания' })).toBeVisible()
+    await expect(rows.last().getByRole('heading', { name: 'Приседания со штангой' })).toBeVisible()
     await expect(rows.nth(1).locator('[data-set-key]')).toHaveCount(4)
     await expect(selected).toContainText('120 кг')
     await expect(selected).toContainText('7 повт.')
@@ -159,9 +159,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('workout-actions-without-history.png') })
     await button(page, 'Заменить упражнение').click()
-    await updateWorkout(page, () => page.getByRole('dialog').getByRole('button', { name: /^Жим гантелей(?: |$)/ }).click())
+    await updateWorkout(page, () => page.getByRole('dialog').getByText('Жим гантелей лёжа', { exact: true }).click())
     await page.reload()
-    await expect(rows.last().getByRole('heading', { name: 'Жим гантелей' })).toBeVisible()
+    await expect(rows.last().getByRole('heading', { name: 'Жим гантелей лёжа' })).toBeVisible()
     await lastActions.click()
     await updateWorkout(page, () => button(page, 'Удалить упражнение').click())
     await page.reload()

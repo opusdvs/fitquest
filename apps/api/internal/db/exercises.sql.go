@@ -11,8 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addExerciseFavorite = `-- name: AddExerciseFavorite :exec
+INSERT INTO exercise_favorites (account_id, exercise_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type AddExerciseFavoriteParams struct {
+	AccountID  pgtype.UUID
+	ExerciseID pgtype.UUID
+}
+
+func (q *Queries) AddExerciseFavorite(ctx context.Context, arg AddExerciseFavoriteParams) error {
+	_, err := q.db.Exec(ctx, addExerciseFavorite, arg.AccountID, arg.ExerciseID)
+	return err
+}
+
 const availableExercise = `-- name: AvailableExercise :one
-SELECT id, category_id, name, type, owner_id FROM exercises
+SELECT id, category_id, name, type, owner_id, alternatives, equipment, movement_type FROM exercises
 WHERE id = $1 AND (owner_id IS NULL OR owner_id = $2)
 `
 
@@ -30,22 +46,28 @@ func (q *Queries) AvailableExercise(ctx context.Context, arg AvailableExercisePa
 		&i.Name,
 		&i.Type,
 		&i.OwnerID,
+		&i.Alternatives,
+		&i.Equipment,
+		&i.MovementType,
 	)
 	return i, err
 }
 
 const createPersonalExercise = `-- name: CreatePersonalExercise :one
-INSERT INTO exercises (id, category_id, name, type, owner_id)
-VALUES ($1, $2, $3, $4, $5::uuid)
-RETURNING id, category_id, name, type, owner_id
+INSERT INTO exercises (id, category_id, name, type, owner_id, alternatives, equipment, movement_type)
+VALUES ($1, $2, $3, $4, $5::uuid, $6, $7, $8)
+RETURNING id, category_id, name, type, owner_id, alternatives, equipment, movement_type
 `
 
 type CreatePersonalExerciseParams struct {
-	ID         pgtype.UUID
-	CategoryID pgtype.UUID
-	Name       string
-	Type       string
-	OwnerID    pgtype.UUID
+	ID           pgtype.UUID
+	CategoryID   pgtype.UUID
+	Name         string
+	Type         string
+	OwnerID      pgtype.UUID
+	Alternatives []string
+	Equipment    []string
+	MovementType pgtype.Text
 }
 
 func (q *Queries) CreatePersonalExercise(ctx context.Context, arg CreatePersonalExerciseParams) (Exercise, error) {
@@ -55,6 +77,9 @@ func (q *Queries) CreatePersonalExercise(ctx context.Context, arg CreatePersonal
 		arg.Name,
 		arg.Type,
 		arg.OwnerID,
+		arg.Alternatives,
+		arg.Equipment,
+		arg.MovementType,
 	)
 	var i Exercise
 	err := row.Scan(
@@ -63,6 +88,9 @@ func (q *Queries) CreatePersonalExercise(ctx context.Context, arg CreatePersonal
 		&i.Name,
 		&i.Type,
 		&i.OwnerID,
+		&i.Alternatives,
+		&i.Equipment,
+		&i.MovementType,
 	)
 	return i, err
 }
@@ -77,32 +105,58 @@ func (q *Queries) DeletePersonalExercises(ctx context.Context, ownerID pgtype.UU
 }
 
 const listAvailableExercises = `-- name: ListAvailableExercises :many
-SELECT id, category_id, name, type, owner_id FROM exercises
-WHERE (owner_id IS NULL OR owner_id = $1)
-  AND ($2::uuid IS NULL OR category_id = $2)
-ORDER BY name, id
+SELECT e.id, e.category_id, e.name, e.type, e.owner_id, e.alternatives, e.equipment, e.movement_type, (f.exercise_id IS NOT NULL)::boolean AS favorite
+FROM exercises e
+LEFT JOIN exercise_favorites f ON f.exercise_id = e.id AND f.account_id = $1
+WHERE (e.owner_id IS NULL OR e.owner_id = $1)
+  AND ($2::uuid IS NULL OR e.category_id = $2)
+  AND ($3::text IS NULL OR $3 = ANY(e.equipment))
+  AND ($4::text IS NULL OR e.type = $4)
+  AND ($5::text IS NULL OR e.movement_type = $5)
+  AND (NOT $6::boolean OR f.exercise_id IS NOT NULL)
+ORDER BY e.name, e.id
 `
 
 type ListAvailableExercisesParams struct {
-	OwnerID    pgtype.UUID
-	CategoryID pgtype.UUID
+	OwnerID       pgtype.UUID
+	CategoryID    pgtype.UUID
+	Equipment     pgtype.Text
+	Type          pgtype.Text
+	MovementType  pgtype.Text
+	FavoritesOnly bool
 }
 
-func (q *Queries) ListAvailableExercises(ctx context.Context, arg ListAvailableExercisesParams) ([]Exercise, error) {
-	rows, err := q.db.Query(ctx, listAvailableExercises, arg.OwnerID, arg.CategoryID)
+type ListAvailableExercisesRow struct {
+	Exercise Exercise
+	Favorite bool
+}
+
+func (q *Queries) ListAvailableExercises(ctx context.Context, arg ListAvailableExercisesParams) ([]ListAvailableExercisesRow, error) {
+	rows, err := q.db.Query(ctx, listAvailableExercises,
+		arg.OwnerID,
+		arg.CategoryID,
+		arg.Equipment,
+		arg.Type,
+		arg.MovementType,
+		arg.FavoritesOnly,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Exercise
+	var items []ListAvailableExercisesRow
 	for rows.Next() {
-		var i Exercise
+		var i ListAvailableExercisesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.CategoryID,
-			&i.Name,
-			&i.Type,
-			&i.OwnerID,
+			&i.Exercise.ID,
+			&i.Exercise.CategoryID,
+			&i.Exercise.Name,
+			&i.Exercise.Type,
+			&i.Exercise.OwnerID,
+			&i.Exercise.Alternatives,
+			&i.Exercise.Equipment,
+			&i.Exercise.MovementType,
+			&i.Favorite,
 		); err != nil {
 			return nil, err
 		}
@@ -136,4 +190,18 @@ func (q *Queries) ListExerciseCategories(ctx context.Context) ([]ExerciseCategor
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeExerciseFavorite = `-- name: RemoveExerciseFavorite :exec
+DELETE FROM exercise_favorites WHERE account_id = $1 AND exercise_id = $2
+`
+
+type RemoveExerciseFavoriteParams struct {
+	AccountID  pgtype.UUID
+	ExerciseID pgtype.UUID
+}
+
+func (q *Queries) RemoveExerciseFavorite(ctx context.Context, arg RemoveExerciseFavoriteParams) error {
+	_, err := q.db.Exec(ctx, removeExerciseFavorite, arg.AccountID, arg.ExerciseID)
+	return err
 }

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/opusdvs/fitquest/apps/api/internal/api"
 	users "github.com/opusdvs/fitquest/apps/api/internal/users/app"
 )
@@ -61,6 +62,49 @@ func decodeFields(decoder *json.Decoder, allowed []string) (map[string]string, e
 		return nil, errInvalidObject
 	}
 	return fields, nil
+}
+
+func requestObject(raw []byte, allowed ...string) (map[string]json.RawMessage, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.Token()
+	if err != nil || token != json.Delim('{') {
+		return nil, errInvalidObject
+	}
+	fields := make(map[string]json.RawMessage, len(allowed))
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || !slices.Contains(allowed, key) {
+			return nil, errInvalidObject
+		}
+		if _, duplicate := fields[key]; duplicate {
+			return nil, errInvalidObject
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil || bytes.Equal(value, []byte("null")) {
+			return nil, errInvalidObject
+		}
+		fields[key] = value
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return nil, errInvalidObject
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, errInvalidObject
+	}
+	return fields, nil
+}
+
+func requestUUID(raw json.RawMessage) (uuid.UUID, error) {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return uuid.Nil, errInvalidObject
+	}
+	id, err := parseUUID(text)
+	if err != nil {
+		return uuid.Nil, errInvalidObject
+	}
+	return id, nil
 }
 
 func writeProfile(w http.ResponseWriter, status int, profile users.Profile) {

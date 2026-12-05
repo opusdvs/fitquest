@@ -52,7 +52,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.getByRole('list', { name: 'Тренировки дня' }).locator(`a[href="${path}"]`).click()
       await assertEmpty()
 
-      const added = await updateWorkout(page, () => selectExercise(page, 'Жим гантелей'))
+      const added = await updateWorkout(page, () => selectExercise(page, 'Жим гантелей лёжа'))
       expect(added.startedAt).toBe(created.startedAt)
       await expect(summary).toHaveText(['1', '0'])
       await button(page, 'Добавить подход').click()

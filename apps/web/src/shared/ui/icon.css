@@ -91,3 +91,11 @@
 .fq-icon[data-icon='plus'] {
   --icon-image: url('../../../assets/icons/plus.svg');
 }
+
+.fq-icon[data-icon='star'] {
+  --icon-image: url('../../../assets/icons/star.svg');
+}
+
+.fq-icon[data-icon='star-filled'] {
+  --icon-image: url('../../../assets/icons/star-filled.svg');
+}

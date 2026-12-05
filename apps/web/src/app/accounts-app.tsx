@@ -56,12 +56,14 @@ export function createAccountsRuntime(
   const exercises: ExerciseApi = {
     listCategories: (signal) => session.authorized((token, requestSignal) =>
       exerciseApi.listCategories(token, requestSignal), signal),
-    listExercises: (categoryId, signal) => session.authorized((token, requestSignal) =>
-      exerciseApi.listExercises(categoryId, token, requestSignal), signal),
+    listExercises: (filters, signal) => session.authorized((token, requestSignal) =>
+      exerciseApi.listExercises(filters, token, requestSignal), signal),
     listExerciseHistory: (exerciseId, query, signal) => session.authorized((token, requestSignal) =>
       exerciseApi.listExerciseHistory(exerciseId, query, token, requestSignal), signal),
     createExercise: (body) => session.authorized((token, signal) =>
       exerciseApi.createExercise(body, token, signal)),
+    setFavorite: (exerciseId, favorite) => session.authorized((token, signal) =>
+      exerciseApi.setFavorite(exerciseId, favorite, token, signal)),
   }
   const workouts: WorkoutApi = {
     listWorkouts: (cursor, signal) => session.authorized((token, requestSignal) =>

@@ -7,7 +7,7 @@ import type { WorkoutApi } from '../../entities/workout'
 import { ApiError, type Exercise, type Workout } from '../../shared/api'
 import { WorkoutEditor } from '.'
 
-const exercise: Exercise = { id: 's', name: 'Жим гантелей', categoryId: 'cat', scope: 'preset', type: 'strength' }
+const exercise: Exercise = { id: 's', name: 'Жим гантелей', categoryId: 'cat', scope: 'preset', type: 'strength', alternatives: [], equipment: [], favorite: false }
 const cardio: Exercise = { ...exercise, id: 'c', name: 'Бег', type: 'cardio' }
 const workout: Workout = { id: 'w', startedAt: '2026-10-25T00:30:22.123456Z', exercises: [{ id: 'old', exerciseId: exercise.id, name: exercise.name, type: 'strength', sets: [{ type: 'strength', repetitions: 8, weightGrams: 10000 }] }] }
 
@@ -41,7 +41,8 @@ function setup(existing: Workout = { ...workout, exercises: [] }, overrides: Par
     listExerciseHistory: vi.fn(async () => ({ items: [] })),
     listCategories: vi.fn(async () => [{ id: 'cat', code: 'cat', name: 'Общие' }]),
     listExercises: vi.fn(async () => [exercise, cardio]),
-    createExercise: vi.fn(async body => ({ ...body, id: 'personal', scope: 'personal' })),
+    createExercise: vi.fn(async body => ({ ...body, id: 'personal', scope: 'personal', alternatives: body.alternatives ?? [], equipment: body.equipment ?? [], favorite: false })),
+    setFavorite: vi.fn(async () => undefined),
     ...exerciseOverrides,
   }
   const saved = vi.fn()
@@ -56,7 +57,7 @@ function setup(existing: Workout = { ...workout, exercises: [] }, overrides: Par
 async function add(name: string) {
   fireEvent.click(screen.getByRole('button', { name: 'Добавить упражнение' }))
   const dialog = screen.getByRole('dialog')
-  fireEvent.click(await within(dialog).findByRole('button', { name: new RegExp(name) }))
+  fireEvent.click(await within(dialog).findByRole('button', { name: value => value.startsWith(name) }))
 }
 function field(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } })

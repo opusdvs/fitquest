@@ -40,7 +40,7 @@ test('короткие экраны и пять упражнений в реда
   const categories: { id: string; code: string }[] = await catalog.json()
   const exercises = []
   for (const name of names) {
-    const category = categories.find(item => item.code === (name === names[0] ? 'lower-body' : 'upper-body'))
+    const category = categories.find(item => item.code === (name === names[0] ? 'quadriceps' : 'chest'))
     expect(category).toBeDefined()
     const categoryId = category!.id
     const exercise = await page.request.post('/api/v1/exercises', { headers, data: { categoryId, name, type: 'strength' } })
