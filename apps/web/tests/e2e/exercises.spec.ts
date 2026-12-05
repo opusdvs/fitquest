@@ -374,7 +374,7 @@ test('личный каталог и черновик очищаются при 
   const other = await context.newPage()
   await other.goto('/profile')
   await other.getByRole('button', { name: 'Выйти', exact: true }).click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await expect(dialog).not.toBeVisible()
   await registerAndSignIn(page)
   await expect(page.getByText(exerciseName, { exact: true }).filter({ visible: true })).not.toBeVisible()

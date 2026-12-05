@@ -77,7 +77,7 @@ test('смена аккаунта во время создания не откр
     const other = await context.newPage()
     await other.goto('/profile')
     await button(other, 'Выйти').click()
-    await expect(page).toHaveURL(/\/login$/)
+    await expect(page).toHaveURL(url => url.pathname === '/')
     await signIn(page)
   } finally {
     release()

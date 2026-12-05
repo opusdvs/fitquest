@@ -90,10 +90,12 @@ test('регистрация, профиль, обновление JWT и вых
     await page.screenshot({ path: testInfo.outputPath(`profile-${width}.png`) })
   }
   await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  await expect(page).toHaveURL(url => url.pathname === '/')
+  await page.getByRole('link', { name: 'Войти', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
   await page.screenshot({ path: testInfo.outputPath('login-390.png') })
   await page.goto('/profile')
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await expect(page.getByText(email, { exact: true })).toHaveCount(0)
   expect(errors).toEqual([])
 })
@@ -111,8 +113,8 @@ test('две вкладки последовательно обновляют о
   expect(refreshStatuses).toEqual([200, 200])
 
   await other.getByRole('button', { name: 'Выйти', exact: true }).click()
-  await expect(other).toHaveURL(/\/login$/)
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(other).toHaveURL(url => url.pathname === '/')
+  await expect(page).toHaveURL(url => url.pathname === '/')
   await expect(page.getByText(email, { exact: true })).toHaveCount(0)
 })
 
@@ -134,17 +136,19 @@ test('потерянный ответ после ротации требует �
 
   await Promise.all([page.goto('/profile'), other.goto('/profile')])
   for (const tab of [page, other]) {
-    await expect(tab).toHaveURL(/\/login$/)
+    await expect(tab).toHaveURL(url => url.pathname === '/')
     await expect(tab.getByText(/войдите снова/i)).toBeVisible()
     await expect(tab.getByText(email, { exact: true })).toHaveCount(0)
   }
 
   await other.reload()
-  await expect(other.getByRole('button', { name: 'Войти', exact: true })).toBeVisible()
+  await expect(other.getByRole('link', { name: 'Войти', exact: true })).toBeVisible()
   expect(serverStatuses).toEqual([200])
   expect(refreshRequests).toBe(1)
 
   await context.unroute(refreshEndpoint)
+  await page.getByRole('link', { name: 'Войти', exact: true }).click()
+  await expect(page.getByText(/войдите снова/i)).toBeVisible()
   await signIn(page, email)
   await expect(other).toHaveURL(/\/calendar\?month=\d{4}-\d{2}&day=\d{4}-\d{2}-\d{2}$/)
 })
@@ -167,5 +171,5 @@ test('выход можно повторить после потери отве�
 
   await page.reload()
   await page.getByRole('button', { name: 'Повторить выход', exact: true }).click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/')
 })

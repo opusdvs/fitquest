@@ -19,12 +19,12 @@ function nav(page: Page, name: string) {
   return page.getByRole('link', { name, exact: true }).filter({ visible: true })
 }
 
-async function registerAndSignIn(page: Page, fromLogin = false) {
+async function registerAndSignIn(page: Page, fromLanding = false) {
   const email = `fitquest-${randomUUID()}@example.test`
   const password = randomUUID()
   // Keep an inventory of synthetic accounts even if a registration response is lost.
   recordAccount({ email })
-  if (fromLogin) await nav(page, 'Создать аккаунт').click()
+  if (fromLanding) await nav(page, 'Создать аккаунт').first().click()
   else await page.goto('/register')
   await expect(page).toHaveURL(/\/register$/)
   await expect(page.getByRole('heading', { name: 'Регистрация', exact: true })).toBeVisible()
@@ -195,7 +195,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
       await nav(page, 'Профиль').click()
       await button(page, 'Выйти').click()
-      await expect(page).toHaveURL(/\/login$/)
+      await expect(page).toHaveURL(url => url.pathname === '/')
       await registerAndSignIn(page, true)
       await expect(page.getByText('В этот день нет тренировок', { exact: true })).toBeVisible()
       await expect(page.locator(`a[href="${detailPath}"]`)).toHaveCount(0)
@@ -207,10 +207,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(page.getByText('В этот день нет тренировок')).toBeVisible()
       await nav(page, 'Профиль').click()
       await button(page, 'Выйти').click()
-      await expect(page).toHaveURL(/\/login$/)
+      await expect(page).toHaveURL(url => url.pathname === '/')
       for (const path of [detailPath, '/exercises', '/calendar', '/profile']) {
         await page.goto(path)
-        await expect(page).toHaveURL(/\/login$/)
+        await expect(page).toHaveURL(url => url.pathname === '/')
         await expect(page.getByText(name, { exact: true })).toHaveCount(0)
       }
       expect(errors).toEqual([])

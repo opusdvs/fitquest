@@ -22,6 +22,7 @@
   font-weight: var(--fq-type-label-action-weight);
   line-height: var(--fq-type-label-action-line-height);
   text-align: center;
+  text-decoration: none;
 }
 
 .fq-button[data-tone='primary'],
