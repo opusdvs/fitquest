@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import type { CreateExerciseInput, Exercise, ExerciseCategory, ExerciseEquipment, ExerciseFilters, ExerciseHistory, ExerciseHistoryQuery, ExerciseMovementType } from '../../shared/api'
+import type { CreateExerciseInput, Exercise, ExerciseCategory, ExerciseDetails, ExerciseEquipment, ExerciseFilters, ExerciseHistory, ExerciseHistoryQuery, ExerciseMovementType } from '../../shared/api'
 
 export type ExerciseApi = {
   listCategories: (signal?: AbortSignal) => Promise<ExerciseCategory[]>
   listExercises: (filters: ExerciseFilters, signal?: AbortSignal) => Promise<Exercise[]>
+  getExerciseDetails: (exerciseId: string, signal?: AbortSignal) => Promise<ExerciseDetails>
   listExerciseHistory: (exerciseId: string, query: ExerciseHistoryQuery, signal?: AbortSignal) => Promise<ExerciseHistory>
   createExercise: (body: CreateExerciseInput) => Promise<Exercise>
   setFavorite: (exerciseId: string, favorite: boolean) => Promise<void>
@@ -11,6 +12,20 @@ export type ExerciseApi = {
 
 export const categoryQueryKey = ['exercise-categories'] as const
 export const exerciseHistoryQueryKey = ['exercise-history'] as const
+export const exerciseDetailQueryKey = (id: string) => ['exercise-detail', id] as const
+export const exerciseCatalogViewQueryKey = ['exercise-catalog-view'] as const
+export type ExerciseCatalogView = { search: string; scroll: number; selected: string }
+
+export function useExerciseDetails(api: ExerciseApi, id: string, enabled = true) {
+  return useQuery({
+    queryKey: exerciseDetailQueryKey(id),
+    queryFn: ({ signal }) => api.getExerciseDetails(id, signal),
+    enabled,
+    retry: false,
+    networkMode: 'always',
+  })
+}
+
 export const exerciseQueryKey = ['exercises'] as const
 
 export function useExerciseCategories(api: ExerciseApi) {

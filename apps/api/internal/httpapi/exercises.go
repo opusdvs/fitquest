@@ -29,6 +29,7 @@ func NewExercises(config Config, authService *auth.Service, catalog exercises.Ca
 func (e *Exercises) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+BasePath+"/exercise-categories", e.protected(e.listCategories))
 	mux.HandleFunc("GET "+BasePath+"/exercises", e.protected(e.listExercises))
+	mux.HandleFunc("GET "+BasePath+"/exercises/{exerciseId}", e.protected(e.getDetails))
 	mux.HandleFunc("POST "+BasePath+"/exercises", e.mutation(e.protected(e.createExercise)))
 	mux.HandleFunc("PUT "+BasePath+"/exercises/{exerciseId}/favorite", e.mutation(e.protected(e.setFavorite)))
 	mux.HandleFunc("DELETE "+BasePath+"/exercises/{exerciseId}/favorite", e.mutation(e.protected(e.setFavorite)))
@@ -64,6 +65,51 @@ func (e *Exercises) listExercises(w http.ResponseWriter, r *http.Request) {
 		result = append(result, exerciseResponse(item))
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (e *Exercises) getDetails(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUUID(r.PathValue("exerciseId"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, api.ErrorCodeBadRequest, "Укажите корректный UUID упражнения.")
+		return
+	}
+	identity := r.Context().Value(identityKey{}).(auth.Identity)
+	details, err := e.catalog.GetDetails(r.Context(), identity.AccountID, id)
+	if writeExerciseError(w, r, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, exerciseDetailsResponse(details))
+}
+
+func exerciseDetailsResponse(details exercises.ExerciseDetails) api.ExerciseDetails {
+	result := api.ExerciseDetails{
+		Exercise: exerciseResponse(details.Exercise),
+		Category: api.ExerciseCategory{
+			Id: details.Category.ID, Code: details.Category.Code, Name: details.Category.Name,
+		},
+		PrimaryMuscles:   nonempty(details.PrimaryMuscles),
+		SecondaryMuscles: nonempty(details.SecondaryMuscles),
+		Technique:        nonempty(details.Technique),
+		CommonMistakes:   nonempty(details.CommonMistakes),
+	}
+	if details.Description != "" {
+		result.Description = &details.Description
+	}
+	if len(details.RelatedExercises) > 0 {
+		related := make([]api.RelatedExercise, 0, len(details.RelatedExercises))
+		for _, item := range details.RelatedExercises {
+			related = append(related, api.RelatedExercise{Id: item.ID, Name: item.Name})
+		}
+		result.RelatedExercises = &related
+	}
+	return result
+}
+
+func nonempty(values []string) *[]string {
+	if len(values) == 0 {
+		return nil
+	}
+	return &values
 }
 
 func exerciseFilters(raw string) (exercises.Filters, error) {

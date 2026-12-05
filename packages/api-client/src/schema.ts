@@ -143,6 +143,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exercises/{exerciseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Получить карточку упражнения
+         * @description Возвращает общие или личные упражнения текущего пользователя. Необязательные сведения могут отсутствовать. Несуществующее или недоступное упражнение возвращает 404.
+         */
+        get: operations["getExerciseDetails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/exercises/{exerciseId}/favorite": {
         parameters: {
             query?: never;
@@ -352,6 +372,23 @@ export interface components {
             movementType?: components["schemas"]["ExerciseMovementType"];
             /** @description Упражнение в избранном текущего пользователя. */
             favorite: boolean;
+        };
+        RelatedExercise: {
+            id: components["schemas"]["Identifier"];
+            name: components["schemas"]["ExerciseName"];
+        };
+        ExerciseDetails: {
+            exercise: components["schemas"]["Exercise"];
+            category: components["schemas"]["ExerciseCategory"];
+            /** @description Назначение упражнения. */
+            description?: string;
+            primaryMuscles?: string[];
+            secondaryMuscles?: string[];
+            /** @description Шаги выполнения упражнения в заданном порядке. */
+            technique?: string[];
+            commonMistakes?: string[];
+            /** @description Доступные альтернативные упражнения. */
+            relatedExercises?: components["schemas"]["RelatedExercise"][];
         };
         StrengthSet: {
             /**
@@ -610,6 +647,17 @@ export interface components {
                  *     }
                  */
                 "application/json": components["schemas"]["Exercise"];
+            };
+        };
+        /** @description Карточка доступного упражнения с необязательными подробностями. */
+        ExerciseDetails: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                "Cache-Control": components["headers"]["NoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ExerciseDetails"];
             };
         };
         /** @description Страница истории выполнения упражнения. */
@@ -1255,6 +1303,24 @@ export interface operations {
             403: components["responses"]["OriginRejected"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getExerciseDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exerciseId: components["schemas"]["Identifier"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExerciseDetails"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SessionRequired"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

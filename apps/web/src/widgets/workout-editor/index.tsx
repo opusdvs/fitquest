@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useBlocker } from 'react-router'
-import type { ExerciseApi } from '../../entities/exercise'
+import { ExerciseDetailsDialog, type ExerciseApi } from '../../entities/exercise'
 import type { WorkoutApi } from '../../entities/workout'
 import { CreateExerciseDialog } from '../../features/create-exercise'
 import { SelectExercise } from '../../features/select-exercise'
@@ -56,8 +56,9 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
   const [message, setMessage] = useState('')
   const [unknown, setUnknown] = useState(false)
   const [picker, setPicker] = useState<string>()
+  const [details, setDetails] = useState<{ id: string; name: string }>()
   const [selection, setSelection] = useState<{ exercise: string; set?: string }>()
-  const editing = dirty || pending || picker !== undefined || selection !== undefined
+  const editing = dirty || pending || picker !== undefined || selection !== undefined || details !== undefined
   useLayoutEffect(() => {
     onEditingChange?.(editing)
   }, [editing, onEditingChange])
@@ -338,6 +339,7 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
           {items.map((item, index) => (
             <ExerciseCard key={item.key} item={item} path={`/exercises/${index}`} errors={errors}
               onSelectSet={set => setSelection({ exercise: item.key, set })}
+              onDetails={() => setDetails({ id: item.exerciseId, name: item.name })}
               onReplace={() => openPicker(item.key)} onRemove={() => removeExercise(item, index)}
               history={{ api: exerciseApi, before: startedAt, excludeWorkoutId: workout.id, timeZone,
                 onCopy: sets => changeItems(current => current.map(entry => entry.key === item.key ? { ...entry, sets } : entry)),
@@ -355,7 +357,8 @@ export function WorkoutEditor({ api, exerciseApi, timeZone, workout, focusHeadin
         number={targetSet ? targetIndex + 1 : targetExercise.sets.length + 1}
         errors={errors} path={targetPath} onApply={set => applySet(targetExercise, set)}
         onRemove={targetSet ? () => removeSet(targetExercise, targetIndex) : undefined} onClose={closeSetDialog} />}
-      {picker !== undefined && <SelectExercise api={exerciseApi} onSelect={selected} onClose={closePicker} renderCreate={(context, close) => <CreateExerciseDialog api={exerciseApi} {...context} onCreated={selected} onClose={close} />} />}
+      {picker !== undefined && <SelectExercise api={exerciseApi} timeZone={timeZone} selectLabel={picker === 'new' ? 'Добавить в тренировку' : 'Заменить упражнение'} onSelect={selected} onClose={closePicker} renderCreate={(context, close) => <CreateExerciseDialog api={exerciseApi} {...context} onCreated={selected} onClose={close} />} />}
+      {details && <ExerciseDetailsDialog api={exerciseApi} item={details} timeZone={timeZone} onClose={() => setDetails(undefined)} />}
       {blocker.state === 'blocked' && <Dialog open title={pending ? 'Сохранение ещё не завершено' : 'Выйти без сохранения?'} onClose={() => blocker.reset()} initialFocusRef={stayRef}>
         <p>{pending ? 'Дождитесь завершения сохранения.' : 'Изменения тренировки будут потеряны.'}</p>
         <div className="workout-editor__actions">

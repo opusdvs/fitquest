@@ -10,6 +10,7 @@ type Props = {
   errors: Errors
   onSelectSet: (key?: string) => void
   history: Omit<ExerciseHistoryProps, 'item'>
+  onDetails: () => void
   onReplace: () => void
   onRemove: () => void
 }
@@ -25,7 +26,7 @@ function setValues(type: DraftExercise['type'], set: SetInput) {
   return [duration, withUnit(set.distance, 'км')]
 }
 
-export function ExerciseCard({ item, path, errors, onSelectSet, onReplace, onRemove, history }: Props) {
+export function ExerciseCard({ item, path, errors, onSelectSet, onDetails, onReplace, onRemove, history }: Props) {
   const id = useId()
   const [actionsOpen, setActionsOpen] = useState(false)
   const [openEntry, setOpenEntry] = useState<ExerciseHistoryEntry>()
@@ -87,7 +88,7 @@ export function ExerciseCard({ item, path, errors, onSelectSet, onReplace, onRem
     aria-labelledby={`${id}-name`}>
     <div className="exercise-card__header">
       <span className="exercise-card__thumbnail" aria-hidden="true"><Icon name="dumbbell" /></span>
-      <h3 id={`${id}-name`}>{item.name}</h3>
+      <h3 id={`${id}-name`}><button type="button" className="exercise-card__name" aria-haspopup="dialog" onClick={onDetails}>{item.name}</button></h3>
       <IconButton label="Добавить подход" data-add-set={item.key} aria-describedby={`${id}-name`}
         aria-haspopup="dialog" icon={<Icon name="plus" />} onClick={() => onSelectSet()} />
       <div className="exercise-card__actions" ref={actions}>

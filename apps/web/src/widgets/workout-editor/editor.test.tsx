@@ -38,6 +38,7 @@ function setup(existing: Workout = { ...workout, exercises: [] }, overrides: Par
     ...overrides,
   }
   const exerciseApi: ExerciseApi = {
+    getExerciseDetails: vi.fn(async () => { throw new Error('Unexpected exercise details request') }),
     listExerciseHistory: vi.fn(async () => ({ items: [] })),
     listCategories: vi.fn(async () => [{ id: 'cat', code: 'cat', name: 'Общие' }]),
     listExercises: vi.fn(async () => [exercise, cardio]),

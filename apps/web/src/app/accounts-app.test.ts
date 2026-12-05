@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { categoryQueryKey, exerciseQueryKey } from '../entities/exercise'
+import { categoryQueryKey, exerciseCatalogViewQueryKey, exerciseDetailQueryKey, exerciseQueryKey } from '../entities/exercise'
 import { calendarQueryKey, calendarViewQueryKey, historyViewQueryKey, workoutDetailQueryKey, workoutHistoryQueryKey } from '../entities/workout'
 import { workoutApi } from '../shared/api'
 import type { SessionTransport } from '../shared/api/session'
@@ -30,7 +30,7 @@ describe('account runtime', () => {
     const runtime = createAccountsRuntime(transport, coordination)
     await runtime.session.start()
     const oldCache = runtime.getQueryClient()
-    const privateKeys = [categoryQueryKey, [...exerciseQueryKey, null], workoutHistoryQueryKey,
+    const privateKeys = [categoryQueryKey, [...exerciseQueryKey, null], exerciseDetailQueryKey('exercise-a'), exerciseCatalogViewQueryKey, workoutHistoryQueryKey,
       workoutDetailQueryKey('workout-a'), historyViewQueryKey, calendarViewQueryKey]
     for (const key of privateKeys) oldCache.setQueryData(key, { owner: 'a' })
     let requestSignal: AbortSignal | undefined

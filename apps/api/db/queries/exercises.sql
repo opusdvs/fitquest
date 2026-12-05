@@ -17,6 +17,25 @@ ORDER BY e.name, e.id;
 SELECT * FROM exercises
 WHERE id = $1 AND (owner_id IS NULL OR owner_id = $2);
 
+-- name: AvailableExerciseDetails :one
+SELECT sqlc.embed(e), sqlc.embed(c), (f.exercise_id IS NOT NULL)::boolean AS favorite,
+       d.description, d.primary_muscles, d.secondary_muscles, d.technique, d.common_mistakes
+FROM exercises e
+JOIN exercise_categories c ON c.id = e.category_id
+LEFT JOIN exercise_details d ON d.exercise_id = e.id
+LEFT JOIN exercise_favorites f ON f.exercise_id = e.id AND f.account_id = sqlc.arg(owner_id)
+WHERE e.id = sqlc.arg(exercise_id) AND (e.owner_id IS NULL OR e.owner_id = sqlc.arg(owner_id));
+
+-- name: ListAvailableRelatedExercises :many
+SELECT related.id, related.name
+FROM exercise_related r
+JOIN exercises source ON source.id = r.exercise_id
+JOIN exercises related ON related.id = r.related_exercise_id
+WHERE r.exercise_id = sqlc.arg(exercise_id)
+  AND (source.owner_id IS NULL OR source.owner_id = sqlc.arg(owner_id))
+  AND (related.owner_id IS NULL OR related.owner_id = sqlc.arg(owner_id))
+ORDER BY r.position;
+
 -- name: CreatePersonalExercise :one
 INSERT INTO exercises (id, category_id, name, type, owner_id, alternatives, equipment, movement_type)
 VALUES (sqlc.arg(id), sqlc.arg(category_id), sqlc.arg(name), sqlc.arg(type), sqlc.arg(owner_id)::uuid, sqlc.arg(alternatives), sqlc.arg(equipment), sqlc.narg(movement_type))

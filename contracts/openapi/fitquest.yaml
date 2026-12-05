@@ -240,6 +240,33 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /exercises/{exerciseId}:
+    get:
+      operationId: getExerciseDetails
+      tags: [Exercises]
+      summary: Получить карточку упражнения
+      description: >-
+        Возвращает общие или личные упражнения текущего пользователя.
+        Необязательные сведения могут отсутствовать. Несуществующее или недоступное
+        упражнение возвращает 404.
+      parameters:
+        - name: exerciseId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Identifier'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExerciseDetails'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /exercises/{exerciseId}/favorite:
     parameters:
       - name: exerciseId
@@ -817,6 +844,52 @@ components:
         favorite:
           type: boolean
           description: Упражнение в избранном текущего пользователя.
+    RelatedExercise:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: '#/components/schemas/Identifier'
+        name:
+          $ref: '#/components/schemas/ExerciseName'
+    ExerciseDetails:
+      type: object
+      required: [exercise, category]
+      properties:
+        exercise:
+          $ref: '#/components/schemas/Exercise'
+        category:
+          $ref: '#/components/schemas/ExerciseCategory'
+        description:
+          type: string
+          minLength: 1
+          description: Назначение упражнения.
+        primaryMuscles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        secondaryMuscles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        technique:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Шаги выполнения упражнения в заданном порядке.
+        commonMistakes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        relatedExercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/RelatedExercise'
+          description: Доступные альтернативные упражнения.
     StrengthSet:
       type: object
       additionalProperties: false
@@ -1193,6 +1266,17 @@ components:
             alternatives: []
             equipment: []
             favorite: false
+    ExerciseDetails:
+      description: Карточка доступного упражнения с необязательными подробностями.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ExerciseDetails'
     ExerciseHistory:
       description: Страница истории выполнения упражнения.
       headers:

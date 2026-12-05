@@ -49,3 +49,29 @@
     line-height: var(--fq-type-page-wide-line-height);
   }
 }
+
+.exercise-detail-page {
+  display: grid;
+  gap: var(--fq-space-stack-standard);
+  min-inline-size: 0;
+}
+
+.exercise-detail-page > h1 {
+  margin: 0;
+  font-size: var(--fq-type-page-compact-size);
+  font-weight: var(--fq-type-page-compact-weight);
+  line-height: var(--fq-type-page-compact-line-height);
+  overflow-wrap: anywhere;
+}
+
+.exercise-detail-page__back {
+  justify-self: start;
+}
+
+@media (min-width: 1024px) {
+  .exercise-detail-page > h1 {
+    font-size: var(--fq-type-page-wide-size);
+    font-weight: var(--fq-type-page-wide-weight);
+    line-height: var(--fq-type-page-wide-line-height);
+  }
+}

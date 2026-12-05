@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { type MouseEvent, useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import {
-  ExerciseFiltersPanel, FavoriteButton, exerciseEquipmentLabels, exerciseMetadata, exerciseMovementLabels,
-  exerciseTypeLabels, hasExerciseFilters, useExerciseCategories, useExercises, type ExerciseApi,
+  ExerciseFiltersPanel, FavoriteButton, exerciseCatalogViewQueryKey, exerciseEquipmentLabels, exerciseMetadata, exerciseMovementLabels,
+  exerciseTypeLabels, hasExerciseFilters, useExerciseCategories, useExercises, type ExerciseApi, type ExerciseCatalogView,
 } from '../../entities/exercise'
 import { CreateExerciseDialog } from '../../features/create-exercise'
 import type { Exercise, ExerciseCategory, ExerciseFilters } from '../../shared/api'
@@ -38,6 +39,8 @@ function filterParams(filters: ExerciseFilters) {
 
 export function ExercisesPage({ api }: { api: ExerciseApi }) {
   const [params, setParams] = useSearchParams()
+  const client = useQueryClient()
+  const navigate = useNavigate()
   const filters = readFilters(params)
   const canonicalParams = filterParams(filters).toString()
   const rawParams = params.toString()
@@ -54,6 +57,41 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
   useEffect(() => {
     if (rawParams !== canonicalParams) setParams(canonicalParams, { replace: true })
   }, [rawParams, canonicalParams, setParams])
+
+  const view = useRef(client.getQueryData<ExerciseCatalogView>(exerciseCatalogViewQueryKey))
+  useEffect(() => {
+    if (!view.current) return
+    if (view.current.search !== (canonicalParams ? `?${canonicalParams}` : '')) {
+      view.current = undefined
+      client.removeQueries({ queryKey: exerciseCatalogViewQueryKey })
+      return
+    }
+    if ((!exercisesQuery.data && !exercisesQuery.isError) || exercisesQuery.isFetching) return
+    const position = view.current
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById(`catalog-exercise-${position.selected}`)
+      if (row) {
+        row.focus({ preventScroll: true })
+        window.scrollTo(0, position.scroll)
+        row.scrollIntoView?.({ block: 'nearest' })
+      } else {
+        const search = searchRef.current
+        if (search && !search.disabled) search.focus()
+        else headingRef.current?.focus()
+      }
+      view.current = undefined
+      client.removeQueries({ queryKey: exerciseCatalogViewQueryKey })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [client, canonicalParams, exercisesQuery.data, exercisesQuery.isError, exercisesQuery.isFetching])
+
+  function openDetails(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.defaultPrevented) return
+    event.preventDefault()
+    const search = canonicalParams ? `?${canonicalParams}` : ''
+    client.setQueryData(exerciseCatalogViewQueryKey, { search, scroll: window.scrollY, selected: id } satisfies ExerciseCatalogView)
+    void navigate(`/exercises/${id}`, { state: { catalogFrom: `/exercises${search}` } })
+  }
 
   function selectFilters(next: ExerciseFilters) {
     const nextParams = filterParams(next)
@@ -119,7 +157,7 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
           message={filtered ? 'Измените запрос или сбросьте фильтры.' : 'Создайте личное упражнение.'} />
       )}
       {hasData && <p role="status" className="exercise-catalog-status">Найдено: {exercises.length}</p>}
-      {hasData && exercises.length > 0 && <ExerciseList api={api} exercises={exercises} categories={categories}
+      {hasData && exercises.length > 0 && <ExerciseList api={api} exercises={exercises} categories={categories} onOpen={openDetails}
         onFavoriteRemoved={filters.favoritesOnly ? () => searchRef.current?.focus() : undefined} />}
       {dialogOpen && <CreateExerciseDialog api={api} categories={categories}
         initialCategoryId={categories.some(category => category.id === filters.categoryId) ? filters.categoryId : undefined}
@@ -132,10 +170,11 @@ export function ExercisesPage({ api }: { api: ExerciseApi }) {
   )
 }
 
-function ExerciseList({ api, exercises, categories, onFavoriteRemoved }: {
+function ExerciseList({ api, exercises, categories, onOpen, onFavoriteRemoved }: {
   api: ExerciseApi
   exercises: Exercise[]
   categories: ExerciseCategory[]
+  onOpen: (event: MouseEvent<HTMLAnchorElement>, id: string) => void
   onFavoriteRemoved?: () => void
 }) {
   const titles = new Map(categories.map(category => [category.id, category.name]))
@@ -143,10 +182,13 @@ function ExerciseList({ api, exercises, categories, onFavoriteRemoved }: {
     <ul className="exercise-catalog-list" aria-label="Упражнения">
       {exercises.map(exercise => (
         <li className="exercise-result-row" key={exercise.id}>
-          <ListRow title={exercise.name} metadata={exerciseMetadata(exercise, titles.get(exercise.categoryId))} />
+          <ListRow variant="link" id={`catalog-exercise-${exercise.id}`} href={`/exercises/${exercise.id}`} title={exercise.name}
+            metadata={exerciseMetadata(exercise, titles.get(exercise.categoryId))} onClick={event => onOpen(event, exercise.id)} />
           <FavoriteButton api={api} item={exercise} onRemoved={onFavoriteRemoved} />
         </li>
       ))}
     </ul>
   )
 }
+
+export { ExerciseDetailsPage } from './details-page'

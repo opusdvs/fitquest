@@ -4,6 +4,7 @@ export type Profile = components['schemas']['Profile']
 export type Credentials = components['schemas']['LoginInput']
 export type ExerciseCategory = components['schemas']['ExerciseCategory']
 export type Exercise = components['schemas']['Exercise']
+export type ExerciseDetails = components['schemas']['ExerciseDetails']
 export type ExerciseFilters = NonNullable<operations['listExercises']['parameters']['query']>
 export type ExerciseEquipment = components['schemas']['ExerciseEquipment']
 export type ExerciseMovementType = components['schemas']['ExerciseMovementType']
@@ -77,6 +78,10 @@ export const exerciseApi = {
     send(client.GET('/exercises', {
       ...bearer(token, signal),
       params: { query },
+    }), 200),
+  getExerciseDetails: (exerciseId: string, token: string, signal?: AbortSignal) =>
+    send(client.GET('/exercises/{exerciseId}', {
+      ...bearer(token, signal), params: { path: { exerciseId } },
     }), 200),
   listExerciseHistory: (exerciseId: string, query: ExerciseHistoryQuery, token: string, signal?: AbortSignal) =>
     send(client.GET('/exercises/{exerciseId}/history', {

@@ -39,9 +39,24 @@ type ExerciseCategory struct {
 	Name string
 }
 
+type ExerciseDetail struct {
+	ExerciseID       pgtype.UUID
+	Description      string
+	PrimaryMuscles   []string
+	SecondaryMuscles []string
+	Technique        []string
+	CommonMistakes   []string
+}
+
 type ExerciseFavorite struct {
 	AccountID  pgtype.UUID
 	ExerciseID pgtype.UUID
+}
+
+type ExerciseRelated struct {
+	ExerciseID        pgtype.UUID
+	RelatedExerciseID pgtype.UUID
+	Position          int32
 }
 
 type RefreshToken struct {

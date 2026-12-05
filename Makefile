@@ -1,6 +1,6 @@
-.PHONY: check lint typecheck test build contract check-generated check-api-generated
+.PHONY: check lint typecheck test build contract check-generated check-api-generated check-exercise-animations
 
-check: lint typecheck test build contract check-generated
+check: lint typecheck test build contract check-generated check-exercise-animations
 
 lint:
 	go -C apps/api vet ./...
@@ -27,6 +27,9 @@ check-generated: check-api-generated
 check-api-generated:
 	pnpm generate:api --check
 
+check-exercise-animations:
+	node scripts/exercise-animations/validate.mjs
+
 .PHONY: test-integration test-contract
 
 test-integration:
@@ -40,6 +43,7 @@ test-e2e-accounts:
 
 test-e2e-exercises:
 	./scripts/test-e2e.sh exercises.spec.ts
+	./scripts/test-e2e.sh exercise-details.spec.ts
 
 test-e2e-workouts:
 	./scripts/test-e2e.sh workouts.spec.ts

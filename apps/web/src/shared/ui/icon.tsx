@@ -14,6 +14,7 @@ type IconName =
   | 'plus'
   | 'pencil'
   | 'history'
+  | 'info'
   | 'loader-circle'
   | 'sun'
   | 'moon'

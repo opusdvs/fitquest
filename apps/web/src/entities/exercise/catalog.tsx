@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type RefObject } from 'react'
-import type { Exercise, ExerciseCategory, ExerciseFilters } from '../../shared/api'
+import type { Exercise, ExerciseCategory, ExerciseDetails, ExerciseFilters } from '../../shared/api'
 import { Button, Icon, IconButton, Notice, Select, TextField } from '../../shared/ui'
 import {
-  exerciseEquipmentLabels, exerciseMovementLabels, exerciseQueryKey, exerciseScopeLabels,
+  exerciseDetailQueryKey, exerciseEquipmentLabels, exerciseMovementLabels, exerciseQueryKey, exerciseScopeLabels,
   exerciseTypeLabels, hasAdvancedExerciseFilters, hasExerciseFilters, type ExerciseApi,
 } from './model'
 import './catalog.css'
@@ -101,7 +101,12 @@ export function FavoriteButton({ api, item, onRemoved }: {
     retry: false,
     onSuccess: async (_, next) => {
       if (!next && document.activeElement === button.current) onRemoved?.()
-      await client.cancelQueries({ queryKey: exerciseQueryKey })
+      await Promise.all([
+        client.cancelQueries({ queryKey: exerciseQueryKey }),
+        client.cancelQueries({ queryKey: exerciseDetailQueryKey(item.id) }),
+      ])
+      client.setQueryData<ExerciseDetails>(exerciseDetailQueryKey(item.id), previous =>
+        previous ? { ...previous, exercise: { ...previous.exercise, favorite: next } } : undefined)
       // Adding a favorite can make a cached favorites-only result incomplete.
       // Reset that result rather than guessing whether the new favorite matches its filters.
       const incomplete = new Set<string>()
@@ -118,6 +123,7 @@ export function FavoriteButton({ api, item, onRemoved }: {
           : exercises.map(exercise => exercise.id === item.id ? { ...exercise, favorite: next } : exercise))
       }
       await Promise.all([
+        client.invalidateQueries({ queryKey: exerciseDetailQueryKey(item.id) }),
         client.resetQueries({ queryKey: exerciseQueryKey, predicate: query => incomplete.has(query.queryHash) }),
         client.invalidateQueries({ queryKey: exerciseQueryKey, predicate: query => !incomplete.has(query.queryHash) }),
       ])

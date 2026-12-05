@@ -1,7 +1,7 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
-import { exerciseHistoryQueryKey, type ExerciseApi } from '../../entities/exercise'
+import { exerciseHistoryQueryKey, isExerciseId, type ExerciseApi } from '../../entities/exercise'
 import { cacheWorkout, refreshWorkoutLists, historyViewQueryKey, isWorkoutId, useWorkout, useWorkoutHistory, workoutDetailQueryKey, type WorkoutApi } from '../../entities/workout'
 import { ApiError, type Workout } from '../../shared/api'
 import { formatWorkoutTime } from '../../shared/lib/workout-time'
@@ -30,8 +30,8 @@ function formatStart(startedAt: string, timeZone: string) {
 
 function returnFrom(state: unknown): string {
   const from = (state as ReturnState | undefined)?.from
-  // The calendar slice can pass its precise month/day URL; no arbitrary redirects.
-  return typeof from === 'string' && /^\/calendar(?:\?[^#]*)?$/.test(from) ? from : '/workouts'
+  // Allow return to a calendar date or exercise card; no arbitrary redirects.
+  return typeof from === 'string' && (/^\/calendar(?:\?[^#]*)?$/.test(from) || (from.startsWith('/exercises/') && isExerciseId(from.slice('/exercises/'.length)))) ? from : '/workouts'
 }
 
 function isMissing(error: unknown): boolean {

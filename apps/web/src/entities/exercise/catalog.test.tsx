@@ -33,6 +33,7 @@ describe('favorite query cache', () => {
         if (added) throw new Error('Failed GET')
         return filters.favoritesOnly ? [oldFavorite] : [item]
       }),
+      getExerciseDetails: vi.fn(async () => { throw new Error('Unexpected exercise details request') }),
       listExerciseHistory: vi.fn(async () => ({ items: [] })),
       createExercise: vi.fn(async body => ({ ...body, id: 'personal', scope: 'personal', alternatives: [], equipment: [], favorite: false })),
       setFavorite: vi.fn(async () => { added = true }),

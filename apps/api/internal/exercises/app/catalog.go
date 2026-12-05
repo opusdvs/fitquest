@@ -66,6 +66,22 @@ type Exercise struct {
 	Favorite     bool
 }
 
+type RelatedExercise struct {
+	ID   uuid.UUID
+	Name string
+}
+
+type ExerciseDetails struct {
+	Exercise         Exercise
+	Category         Category
+	Description      string
+	PrimaryMuscles   []string
+	SecondaryMuscles []string
+	Technique        []string
+	CommonMistakes   []string
+	RelatedExercises []RelatedExercise
+}
+
 type Filters struct {
 	CategoryID    *uuid.UUID
 	Query         string
@@ -99,6 +115,7 @@ type Store interface {
 	ListCategories(context.Context) ([]Category, error)
 	ListAvailable(context.Context, uuid.UUID, Filters) ([]Exercise, error)
 	FindAvailable(context.Context, uuid.UUID, uuid.UUID) (Exercise, error)
+	GetDetails(context.Context, uuid.UUID, uuid.UUID) (ExerciseDetails, error)
 	CreatePersonal(context.Context, uuid.UUID, uuid.UUID, Exercise) (Exercise, error)
 	SetFavorite(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error
 }
@@ -137,6 +154,10 @@ func (c Catalog) ListAvailable(ctx context.Context, owner uuid.UUID, filters Fil
 // FindAvailable returns the exercise's current name and type for selecting it in a workout.
 func (c Catalog) FindAvailable(ctx context.Context, owner, id uuid.UUID) (Exercise, error) {
 	return c.store.FindAvailable(ctx, owner, id)
+}
+
+func (c Catalog) GetDetails(ctx context.Context, owner, id uuid.UUID) (ExerciseDetails, error) {
+	return c.store.GetDetails(ctx, owner, id)
 }
 
 func (c Catalog) CreatePersonal(ctx context.Context, owner, session uuid.UUID, input PersonalInput) (Exercise, error) {

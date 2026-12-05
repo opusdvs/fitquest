@@ -111,3 +111,7 @@
 .fq-icon[data-icon='monitor'] {
   --icon-image: url('../../../assets/icons/monitor.svg');
 }
+
+.fq-icon[data-icon='info'] {
+  --icon-image: url('../../../assets/icons/info.svg');
+}

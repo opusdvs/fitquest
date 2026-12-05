@@ -314,6 +314,24 @@ type ExerciseCategory struct {
 	Name string     `json:"name"`
 }
 
+// ExerciseDetails defines model for ExerciseDetails.
+type ExerciseDetails struct {
+	Category       ExerciseCategory `json:"category"`
+	CommonMistakes *[]string        `json:"commonMistakes,omitempty"`
+
+	// Description Назначение упражнения.
+	Description    *string   `json:"description,omitempty"`
+	Exercise       Exercise  `json:"exercise"`
+	PrimaryMuscles *[]string `json:"primaryMuscles,omitempty"`
+
+	// RelatedExercises Доступные альтернативные упражнения.
+	RelatedExercises *[]RelatedExercise `json:"relatedExercises,omitempty"`
+	SecondaryMuscles *[]string          `json:"secondaryMuscles,omitempty"`
+
+	// Technique Шаги выполнения упражнения в заданном порядке.
+	Technique *[]string `json:"technique,omitempty"`
+}
+
 // ExerciseEquipment defines model for ExerciseEquipment.
 type ExerciseEquipment string
 
@@ -399,6 +417,14 @@ type RegisterAccountInput struct {
 	//
 	// Examples: Europe/Vilnius, UTC
 	TimeZone *TimeZone `json:"timeZone,omitempty"`
+}
+
+// RelatedExercise defines model for RelatedExercise.
+type RelatedExercise struct {
+	Id Identifier `json:"id"`
+
+	// Name Название содержит от 1 до 120 символов после удаления внешних пробелов.
+	Name ExerciseName `json:"name"`
 }
 
 // ReplaceWorkoutExercise defines model for ReplaceWorkoutExercise.
@@ -848,6 +874,9 @@ type ServerInterface interface {
 	// CreateExercise Создать личное упражнение
 	// (POST /exercises)
 	CreateExercise(w http.ResponseWriter, r *http.Request, params CreateExerciseParams)
+	// GetExerciseDetails Получить карточку упражнения
+	// (GET /exercises/{exerciseId})
+	GetExerciseDetails(w http.ResponseWriter, r *http.Request, exerciseId Identifier)
 	// RemoveExerciseFavorite Удалить упражнение из избранного
 	// (DELETE /exercises/{exerciseId}/favorite)
 	RemoveExerciseFavorite(w http.ResponseWriter, r *http.Request, exerciseId Identifier, params RemoveExerciseFavoriteParams)
@@ -1250,6 +1279,32 @@ func (siw *ServerInterfaceWrapper) CreateExercise(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateExercise(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetExerciseDetails operation middleware
+func (siw *ServerInterfaceWrapper) GetExerciseDetails(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "exerciseId" -------------
+	var exerciseId Identifier
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exerciseId", r.PathValue("exerciseId"), &exerciseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exerciseId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetExerciseDetails(w, r, exerciseId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1874,6 +1929,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/exercise-categories", wrapper.ListExerciseCategories)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/exercises", wrapper.ListExercises)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/exercises", wrapper.CreateExercise)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/exercises/{exerciseId}", wrapper.GetExerciseDetails)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/exercises/{exerciseId}/favorite", wrapper.RemoveExerciseFavorite)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/exercises/{exerciseId}/favorite", wrapper.AddExerciseFavorite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/exercises/{exerciseId}/history", wrapper.ListExerciseHistory)
@@ -1945,6 +2001,16 @@ type ExerciseCreatedJSONResponse struct {
 	Body Exercise
 
 	Headers ExerciseCreatedResponseHeaders
+}
+
+type ExerciseDetailsResponseHeaders struct {
+	CacheControl string
+	XRequestID   RequestId
+}
+type ExerciseDetailsJSONResponse struct {
+	Body ExerciseDetails
+
+	Headers ExerciseDetailsResponseHeaders
 }
 
 type ExerciseHistoryResponseHeaders struct {
@@ -3342,6 +3408,161 @@ func (response CreateExercise422JSONResponse) VisitCreateExerciseResponse(w http
 type CreateExercise500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response CreateExercise500JSONResponse) VisitCreateExerciseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExerciseDetailsRequestObject struct {
+	ExerciseId Identifier `json:"exerciseId"`
+}
+
+type GetExerciseDetailsResponseObject interface {
+	VisitGetExerciseDetailsResponse(w http.ResponseWriter) error
+}
+
+type GetExerciseDetails200JSONResponse struct{ ExerciseDetailsJSONResponse }
+
+func (response GetExerciseDetails200JSONResponse) VisitGetExerciseDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExerciseDetails400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetExerciseDetails400JSONResponse) VisitGetExerciseDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExerciseDetails401JSONResponse struct{ SessionRequiredJSONResponse }
+
+func (response GetExerciseDetails401JSONResponse) VisitGetExerciseDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+		}
+		w.Header().Set("WWW-Authenticate", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExerciseDetails404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetExerciseDetails404JSONResponse) VisitGetExerciseDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-ID", response.Headers.XRequestID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-ID: %w", err)
+		}
+		w.Header().Set("X-Request-ID", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExerciseDetails500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response GetExerciseDetails500JSONResponse) VisitGetExerciseDetailsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5055,6 +5276,9 @@ type StrictServerInterface interface {
 	// CreateExercise Создать личное упражнение
 	// (POST /exercises)
 	CreateExercise(ctx context.Context, request CreateExerciseRequestObject) (CreateExerciseResponseObject, error)
+	// GetExerciseDetails Получить карточку упражнения
+	// (GET /exercises/{exerciseId})
+	GetExerciseDetails(ctx context.Context, request GetExerciseDetailsRequestObject) (GetExerciseDetailsResponseObject, error)
 	// RemoveExerciseFavorite Удалить упражнение из избранного
 	// (DELETE /exercises/{exerciseId}/favorite)
 	RemoveExerciseFavorite(ctx context.Context, request RemoveExerciseFavoriteRequestObject) (RemoveExerciseFavoriteResponseObject, error)
@@ -5349,6 +5573,32 @@ func (sh *strictHandler) CreateExercise(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateExerciseResponseObject); ok {
 		if err := validResponse.VisitCreateExerciseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetExerciseDetails operation middleware
+func (sh *strictHandler) GetExerciseDetails(w http.ResponseWriter, r *http.Request, exerciseId Identifier) {
+	var request GetExerciseDetailsRequestObject
+
+	request.ExerciseId = exerciseId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetExerciseDetails(ctx, request.(GetExerciseDetailsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetExerciseDetails")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetExerciseDetailsResponseObject); ok {
+		if err := validResponse.VisitGetExerciseDetailsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
