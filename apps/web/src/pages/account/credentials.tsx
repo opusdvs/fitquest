@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Button, Notice, TextField } from '../../shared/ui'
+import { GuestHeader } from '../../widgets/app-navigation'
 import { asRequestError, fieldMessage, generalMessage } from './errors'
 import './styles.css'
 
@@ -132,7 +133,7 @@ export function CredentialPage({
     : issues.general
   return (
     <div className="account-guest">
-      <header className="account-guest__brand">FitQuest</header>
+      <GuestHeader />
       <main className="account-credential">
         <form className="account-credential__form" aria-label={title} noValidate onSubmit={handleSubmit}>
           <h1 className="account-heading" tabIndex={-1}>{title}</h1>

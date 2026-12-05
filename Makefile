@@ -59,7 +59,7 @@ test-e2e-journey:
 	./scripts/test-e2e.sh journey.spec.ts
 
 test-e2e:
-	@status=0; for suite in accounts exercises workouts calendar journey coordination accessibility; do \
+	@status=0; for suite in accounts exercises workouts calendar journey coordination accessibility theme; do \
 		$(MAKE) test-e2e-$$suite || status=1; \
 	done; exit $$status
 
@@ -70,3 +70,7 @@ test-e2e-coordination:
 .PHONY: test-e2e-accessibility
 test-e2e-accessibility:
 	./scripts/test-e2e.sh accessibility.spec.ts
+
+.PHONY: test-e2e-theme
+test-e2e-theme:
+	./scripts/test-e2e.sh theme.spec.ts

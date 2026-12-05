@@ -259,12 +259,16 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await scan(page, info, 'history-empty')
       const skip = nav(page, 'К основному содержимому')
       await tabTo(page, skip)
+      const theme = button(page, 'Тема: Системная')
+      await expect(theme).toHaveAttribute('aria-expanded', 'false')
+      await expect(theme).toHaveAttribute('aria-haspopup', 'menu')
       const expectedTabOrder = viewport.width === 390
-        ? [nav(page, 'Профиль'), button(page, 'Записать тренировку'), nav(page, 'История'), nav(page, 'Календарь'), nav(page, 'Упражнения')]
-        : [nav(page, 'История'), nav(page, 'Календарь'), nav(page, 'Упражнения'), nav(page, 'Профиль'), button(page, 'Записать тренировку')]
+        ? [nav(page, 'Профиль'), theme, button(page, 'Записать тренировку'), nav(page, 'История'), nav(page, 'Календарь'), nav(page, 'Упражнения')]
+        : [nav(page, 'История'), nav(page, 'Календарь'), nav(page, 'Упражнения'), nav(page, 'Профиль'), theme, button(page, 'Записать тренировку')]
       for (const target of expectedTabOrder) {
         await page.keyboard.press('Tab')
         await expect(target).toBeFocused()
+        if (target === theme) await tabTo(page, theme)
       }
       for (const target of [...expectedTabOrder.slice(0, -1)].reverse()) {
         await page.keyboard.press('Shift+Tab')
