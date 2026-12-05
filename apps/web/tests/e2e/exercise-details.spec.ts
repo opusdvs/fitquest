@@ -386,6 +386,14 @@ test('индивидуальные миниатюры в каталоге, тр�
       await page.setViewportSize({ width, height })
       await page.evaluate(() => window.scrollTo(0, 0))
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      for (const row of await rows.all()) {
+        const card = (await row.boundingBox())!
+        const thumbnail = (await row.locator('.exercise-thumbnail').boundingBox())!
+        const top = thumbnail.y - card.y
+        const bottom = card.y + card.height - thumbnail.y - thumbnail.height
+        expect(top).toBeGreaterThan(0)
+        expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1)
+      }
       await page.screenshot({ path: info.outputPath(`exercise-thumbnails-editor-${mode}-${width}.png`) })
     }
     const audit = await new AxeBuilder({ page }).withTags(tags).analyze()

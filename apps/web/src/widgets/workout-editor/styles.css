@@ -123,7 +123,8 @@
 
 .exercise-card {
   border: 0;
-  padding: var(--fq-space-inline-control) 0 0 var(--fq-space-inline-standard);
+  padding-block: var(--fq-space-inline-control);
+  padding-inline: var(--fq-space-inline-standard) 0;
 }
 .exercise-card__header {
   display: grid;
