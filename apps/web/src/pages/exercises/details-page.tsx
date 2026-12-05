@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import {
-  exerciseCatalogViewQueryKey, ExerciseDetailsContent, isExerciseId, isExerciseUnavailable,
+  exerciseCatalogViewQueryKey, ExerciseDetailsContent, ExerciseThumbnail, isExerciseId, isExerciseUnavailable,
   useExerciseDetails, type ExerciseApi, type ExerciseCatalogView,
 } from '../../entities/exercise'
 import type { WorkoutApi } from '../../entities/workout'
@@ -53,7 +53,7 @@ function Details({ id, api, workoutApi, timeZone }: {
     </Button>
     <h1 tabIndex={-1}>{query.data && !isExerciseUnavailable(query) ? query.data.exercise.name : 'Упражнение'}</h1>
     <ExerciseDetailsContent api={api} id={id} query={query} timeZone={timeZone} action={action}
-      renderRelated={related => <ListRow variant="link" href={`/exercises/${related.id}`} title={related.name}
+      renderRelated={related => <ListRow variant="link" href={`/exercises/${related.id}`} title={related.name} leading={<ExerciseThumbnail exerciseId={related.id} />}
         onClick={event => openRelated(event, related.id)} />} />
   </section>
 }

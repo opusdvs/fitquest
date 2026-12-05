@@ -1,0 +1,17 @@
+.exercise-thumbnail {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--fq-size-control-min);
+  block-size: var(--fq-size-control-min);
+  border-radius: var(--fq-radius-control);
+  background: var(--fq-color-bg-accent-subtle);
+  color: var(--fq-color-text-primary);
+}
+
+.exercise-thumbnail img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}

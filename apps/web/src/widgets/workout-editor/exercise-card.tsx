@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ExerciseThumbnail } from '../../entities/exercise'
 import { Button, Icon, IconButton, Notice } from '../../shared/ui'
 import { PreviousExerciseDialog, usePreviousExercise, type ExerciseHistoryProps } from './exercise-history'
 import type { ExerciseHistoryEntry } from '../../shared/api'
@@ -87,7 +88,7 @@ export function ExerciseCard({ item, path, errors, onSelectSet, onDetails, onRep
   return <section className="workout-editor__panel exercise-card" data-exercise-key={item.key}
     aria-labelledby={`${id}-name`}>
     <div className="exercise-card__header">
-      <span className="exercise-card__thumbnail" aria-hidden="true"><Icon name="dumbbell" /></span>
+      <ExerciseThumbnail exerciseId={item.exerciseId} />
       <h3 id={`${id}-name`}><button type="button" className="exercise-card__name" aria-haspopup="dialog" onClick={onDetails}>{item.name}</button></h3>
       <IconButton label="Добавить подход" data-add-set={item.key} aria-describedby={`${id}-name`}
         aria-haspopup="dialog" icon={<Icon name="plus" />} onClick={() => onSelectSet()} />

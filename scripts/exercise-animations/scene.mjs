@@ -2,8 +2,9 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Muxer, ArrayBufferTarget } from "/webm-muxer/build/webm-muxer.mjs";
 
-const width = 768,
-	height = 432;
+const thumbnailMode = new URLSearchParams(location.search).has("thumbnail");
+const width = thumbnailMode ? 512 : 768,
+	height = thumbnailMode ? 512 : 432;
 // Short constructors used in the motion equations: vector and quaternion.
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const Q = () => new T.Quaternion();
@@ -14,7 +15,7 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const renderer = new T.WebGLRenderer({
 	antialias: true,
 	preserveDrawingBuffer: true,
-	alpha: false,
+	alpha: thumbnailMode,
 });
 renderer.setSize(width, height);
 renderer.setPixelRatio(1);
@@ -25,7 +26,7 @@ renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.03;
 document.body.append(renderer.domElement);
 const scene = new T.Scene();
-scene.background = new T.Color("#e9efed");
+scene.background = thumbnailMode ? null : new T.Color("#e9efed");
 scene.add(new T.HemisphereLight(0xf6fafb, 0x81938c, 1.9));
 const key = new T.DirectionalLight(0xfff5e5, 2.6);
 key.position.set(-3, 7, 3);
@@ -51,6 +52,7 @@ const floor = new T.Mesh(
 );
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
+floor.visible = !thumbnailMode;
 scene.add(floor);
 const camera = new T.OrthographicCamera(-2, 2, 1.125, -1.125, 0.1, 30);
 const holder = new T.Group();
@@ -132,9 +134,9 @@ const bones = new Map(),
 	rest = new Map();
 const coloredMeshes = [];
 const skin = new T.Color("#bd9279"),
-	shirt = new T.Color("#0f6d65"),
-	shorts = new T.Color("#283a40"),
-	shoes = new T.Color("#26343a");
+	shirt = new T.Color(thumbnailMode ? "#259e91" : "#0f6d65"),
+	shorts = new T.Color(thumbnailMode ? "#627b83" : "#283a40"),
+	shoes = new T.Color(thumbnailMode ? "#61757b" : "#26343a");
 model.traverse((o) => {
 	if (o.isBone) {
 		bones.set(o.name, o);
@@ -176,7 +178,13 @@ model.traverse((o) => {
 	}
 });
 const mat = (color, roughness = 0.65, metalness = 0) =>
-	new T.MeshStandardMaterial({ color, roughness, metalness });
+	new T.MeshStandardMaterial({
+		color: thumbnailMode
+			? new T.Color(color).lerp(new T.Color("#a3c0bf"), 0.24)
+			: color,
+		roughness,
+		metalness,
+	});
 const dark = mat("#263e42"),
 	rubber = mat("#263135", 0.86),
 	steel = mat("#809598", 0.37, 0.65),
@@ -653,9 +661,72 @@ window.selectExercise = async (ordinal) => {
 	reset();
 	const cameraSpec = activeMotion.setup();
 	placeCamera(cameraSpec);
-	if (!pilotMotions[activeOrdinal]) fitCamera(cameraSpec);
+	if (!pilotMotions[activeOrdinal] || thumbnailMode) fitCamera(cameraSpec);
 	window.draw(activeOrdinal, 0);
 	return activeMotion.seconds ?? 3;
+};
+// Crop the rendered subject (not the background) into a separate icon.
+window.thumbnail = (ordinal, phase) => {
+	if (!thumbnailMode) throw Error("Thumbnail renderer is not enabled");
+	// Ignore decorative environmental surfaces, not the exercise equipment.
+	for (const child of equipment.children)
+		if (child.userData.frameIgnore) child.visible = false;
+	const scratch = document.createElement("canvas");
+	scratch.width = width;
+	scratch.height = height;
+	const ctx = scratch.getContext("2d", { willReadFrequently: true });
+	let bounds;
+	camera.zoom = 1;
+	camera.updateProjectionMatrix();
+	try {
+		for (let attempt = 0; attempt < 8; attempt++) {
+			window.draw(ordinal, phase);
+			ctx.clearRect(0, 0, width, height);
+			ctx.drawImage(renderer.domElement, 0, 0);
+			const pixels = ctx.getImageData(0, 0, width, height).data;
+			let left = width,
+				top = height,
+				right = -1,
+				bottom = -1;
+			for (let y = 0; y < height; y++)
+				for (let x = 0; x < width; x++) {
+					if (pixels[(y * width + x) * 4 + 3] === 0) continue;
+					left = Math.min(left, x);
+					top = Math.min(top, y);
+					right = Math.max(right, x);
+					bottom = Math.max(bottom, y);
+				}
+			if (right < left) throw Error("Empty thumbnail");
+			if (left > 1 && top > 1 && right < width - 2 && bottom < height - 2) {
+				bounds = { left, top, w: right - left + 1, h: bottom - top + 1 };
+				break;
+			}
+			camera.zoom *= 0.8;
+			camera.updateProjectionMatrix();
+		}
+		if (!bounds) throw Error("Clipped thumbnail");
+		const { left, top, w, h } = bounds;
+		const out = document.createElement("canvas");
+		out.width = out.height = 128;
+		const scale = 116 / Math.max(w, h);
+		const output = out.getContext("2d");
+		output.imageSmoothingQuality = "high";
+		output.drawImage(
+			scratch,
+			left,
+			top,
+			w,
+			h,
+			(128 - w * scale) / 2,
+			(128 - h * scale) / 2,
+			w * scale,
+			h * scale,
+		);
+		return out.toDataURL("image/png").split(",")[1];
+	} finally {
+		camera.zoom = 1;
+		camera.updateProjectionMatrix();
+	}
 };
 // Render each pose independently of wall-clock time. Software rendering can be
 // slower than real time; explicit frame timestamps still produce smooth media.
